@@ -5,8 +5,10 @@ import EditarSombrero from "../componentes/EditarSombrero.jsx";
 import { Pasos } from "../componentes/Editar.jsx";
 import { sombrerosDe, estiloDe, aplicarSombrero } from "../lib/sombreros.js";
 import { nuevaAccion } from "../lib/metodo.js";
-import { FILTROS, tablero, soltarEnTablero, moverUnPuesto, leerEtiquetas, etiquetasEnUso } from "../lib/tablero.js";
+import { FILTROS, tablero, soltarEnTablero, moverUnPuesto, reordenar, leerEtiquetas, etiquetasEnUso } from "../lib/tablero.js";
+import { useOrdenar } from "../hooks/useOrdenar.js";
 import { zonaDeSoltar } from "../lib/arrastre.js";
+import { empresasConocidas, sombreroDeEmpresas } from "../lib/empresas.js";
 
 /**
  * Tareas: el panorama completo. Una columna por sombrero (en tu orden de prioridad), con las sueltas arriba, luego
@@ -68,13 +70,16 @@ export default function Tareas({ estado, hoy, cambiar, onHecha, onAbrir, onEnfoq
   };
 
   const anadir = (col, texto) => {
-    const { titulo, etiquetas: suyas } = leerEtiquetas(texto);
+    // «#Feria del Lente» o «#dcasa»: va a esa empresa, en Trabajo, aunque se escriba en otra columna.
+    const { titulo, etiquetas: suyas, cliente } = leerEtiquetas(texto, empresasConocidas(estado.empresas ?? [], estado.acciones));
     if (!titulo) return false;
+    const sombrero = cliente ? (sombreroDeEmpresas(sombreros) ?? col.id) : col.id;
     const lista = filtro === "algun" ? "algun-dia" : "siguientes";
     const cuando = filtro === "hoy" ? hoy : null;
     // Con una etiqueta tuya filtrada, la nueva la lleva (si no, desaparecería al añadirla).
     const propia = etiquetaVista && etiquetas.some((t) => t.nombre === etiquetaVista && t.tipo === "propia") ? [etiquetaVista] : [];
-    cambiar((e) => ({ ...e, acciones: [nuevaAccion({ titulo, sombrero: col.id, lista, cuando, etiquetas: [...suyas, ...propia], origen: "app" }, hoy), ...e.acciones] }));
+    cambiar((e) => ({ ...e, acciones: [nuevaAccion({ titulo, sombrero, cliente, lista, cuando, etiquetas: [...suyas, ...propia], origen: "app" }, hoy), ...e.acciones] }));
+    if (cliente) avisar(`«${titulo}» va en ${cliente}${sombrero !== col.id ? `, en ${sombreros.find((x) => x.id === sombrero)?.nombre ?? "Trabajo"}` : ""}.`);
     return true;
   };
 
@@ -194,6 +199,8 @@ function Columna({ col, refCol, visto, hoy, estado, sombreros, filtro, etiqueta,
   const sueltas = col.grupos.find((g) => g.tipo === "sueltas");
   const s = posicion >= 0 ? sombreros[posicion] : null;
   const cambiarAccion = (aid, fn) => cambiar((e) => ({ ...e, acciones: e.acciones.map((x) => (x.id === aid ? fn(x) : x)) }));
+  // Ordenar a mano dentro de cada grupo (sueltas, una empresa, un proyecto): por el asa, con el dedo o el ratón.
+  const ord = useOrdenar((_, ids) => cambiar((x) => ({ ...x, acciones: reordenar(x.acciones, ids) })));
   const fila = (a, g) => (
     <Fila
       key={a.id}
@@ -206,6 +213,7 @@ function Columna({ col, refCol, visto, hoy, estado, sombreros, filtro, etiqueta,
       onEnfoque={onEnfoque}
       compacta
       arrastrable
+      ordenar={ord.de(a, g.tareas, g.clave)}
       zona={zonaDeSoltar(onSoltar({ columna: col, grupo: g, antesDe: a.id }))}
       onTecla={(e) => {
         if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
@@ -254,7 +262,7 @@ function Columna({ col, refCol, visto, hoy, estado, sombreros, filtro, etiqueta,
       >
         <Icon name="plus" size={16} />
         <label className="solo-lector" htmlFor={`${id}-a`}>Agregar una tarea a {col.nombre}</label>
-        <input id={`${id}-a`} className="anadir-campo" placeholder={filtro === "hoy" ? "Agregar una tarea para hoy (#etiqueta)" : "Agregar una tarea (#etiqueta)"} value={nueva} onChange={(e) => setNueva(e.target.value)} />
+        <input id={`${id}-a`} className="anadir-campo" placeholder={filtro === "hoy" ? "Agregar una tarea para hoy (#empresa, #etiqueta)" : "Agregar una tarea (#empresa, #etiqueta)"} value={nueva} onChange={(e) => setNueva(e.target.value)} />
       </form>
       <div className="columna-cuerpo">
         {col.grupos.map((g) =>

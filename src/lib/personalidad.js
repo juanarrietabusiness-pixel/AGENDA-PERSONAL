@@ -194,7 +194,7 @@ export function instruccionesParaOrdenar({ ajustes, hoy, proyectos = [], persona
     "",
     listasParaLaIA({ acciones, eventos, proyectos, externos, hoy, sombreros, ajustes }),
     "",
-    ...(clientes.length ? ["CLIENTES DE JUANCITO ADS:", clientes.map((c) => `- ${c}`).join("\n"), ""] : []),
+    ...(clientes.length ? ["CLIENTES DE JUANCITO ADS (las empresas; «#Nombre» o «#principio del nombre» en lo que dice es esa empresa: pon `cliente` con el nombre exacto y quítalo del título):", clientes.map((c) => `- ${c}`).join("\n"), ""] : []),
     "SU SEMANA (bloques y recordatorios fijos; id · clase · qué · sombrero · cuándo):",
     ritmo.length ? ritmo.map((e) => `- ${e.id} · ${e.clase === "recordatorio" ? "recordatorio" : "bloque"} · ${e.titulo} · ${e.sombrero ? nombreDe(e.sombrero, sombreros) : "sin sombrero"} · ${e.inicio}${e.clase === "recordatorio" ? "" : `–${e.fin}`} · ${e.repite?.regla ?? e.fecha ?? ""}`).join("\n") : "- (vacío)",
     "",

@@ -463,6 +463,16 @@ button.dia-item { width: 100%; background: none; border: 0; text-align: left; fo
 .fila-botones .editar-fila { margin: 0; }
 .editar-fila.fijar[aria-pressed="true"] { color: var(--acento); }
 .editar-fila.fijar[aria-pressed="true"] svg { fill: currentColor; }
+/* El asa para ordenar a mano: discreta hasta que se pasa por la fila (en el teléfono, siempre a la vista). */
+.asa-orden { width: var(--tap-sm); height: var(--tap-sm); display: grid; place-items: center; border: 0; border-radius: var(--radius-sm); background: none; color: var(--texto-3); cursor: grab; touch-action: none; opacity: 0.45; }
+.asa-orden:hover, .asa-orden:focus-visible { opacity: 1; background: var(--surface-2); color: var(--texto); }
+.asa-orden:active { cursor: grabbing; }
+@media (hover: hover) { .accion.ordenable .asa-orden { opacity: 0; } .accion.ordenable:hover .asa-orden, .accion.ordenable .asa-orden:focus-visible { opacity: 0.8; } }
+.accion.moviendo, .accion.compacta.moviendo { background: var(--surface); box-shadow: var(--elev-2); border-radius: var(--radius-sm); }
+.accion.moviendo .asa-orden { opacity: 1; cursor: grabbing; }
+.lista-asignar li.moviendo { background: var(--surface); box-shadow: var(--elev-2); border-radius: var(--radius-sm); }
+.lista-asignar .asa-orden { opacity: 0.6; flex-shrink: 0; margin-left: -8px; }
+.lista-asignar li > span { flex: 1 1 auto; min-width: 0; }
 .enfoque .seccion-cabeza h2 { display: inline-flex; align-items: center; gap: 6px; }
 .enfoque .accion-acciones .botones { gap: var(--sp-1) var(--sp-2); align-items: center; }
 .enfoque .accion-acciones .boton { min-height: 32px; padding: 0 var(--sp-2); font-size: var(--fs-xs); }
@@ -1142,6 +1152,8 @@ button.rejilla-mas { cursor: pointer; text-decoration: underline; }
 .dia-mas:hover, .dia-mas:focus-visible { background: var(--surface-2); color: var(--acento); }
 .dia.soltando { box-shadow: 0 0 0 2px var(--acento); }
 .pl-tarea[draggable], .pl-evento[draggable] { cursor: grab; }
+/* Soltar una tarea encima de otra la pone ANTES: una raya arriba dice dónde cae. */
+.pl-tarea.soltar-antes { box-shadow: inset 0 2px 0 var(--acento); }
 .lista-por-agendar { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .lista-por-agendar li { cursor: grab; }
 .lista-por-agendar button { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 32px; padding: 4px 6px; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; font-size: var(--fs-xs); color: var(--texto-2); text-align: left; cursor: pointer; }

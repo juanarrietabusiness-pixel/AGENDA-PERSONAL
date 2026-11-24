@@ -38,7 +38,8 @@ import { clasificar } from "./clasificar.js";
 import { ocurrencias } from "../../src/lib/recurrencia.js";
 import { claseDeRitmo } from "../../src/lib/semana.js";
 import { planDeTraspaso, candidatosACopiar, vueltaDeEventos, vueltaDeTareas, eventoDeGoogle, esSuyo, googleMasNuevo, aplicarDeGoogle, fusionarRepetidas, plano } from "./principal.js";
-import { sombreroDeJuancito } from "./juancito.js";
+import { sombreroDeJuancito, SERVICIO as SERVICIO_JUANCITO } from "./juancito.js";
+import { buscarEmpresa, empresasConocidas, tituloParaGoogle } from "../../src/lib/empresas.js";
 
 export const ALCANCES = ["openid", "email", "https://www.googleapis.com/auth/calendar", "https://www.googleapis.com/auth/tasks"];
 const AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -208,7 +209,8 @@ export function aEventoGoogle(e, zona = ZONA, { parche = false } = {}) {
 export function aTareaGoogle(a) {
   const dia = a.limite ?? a.cuando;
   return {
-    title: a.titulo,
+    // Lo de una empresa sube con su #Empresa al final: en Google Tasks no hay otra forma de saberlo.
+    title: tituloParaGoogle(a),
     notes: [a.notas, a.hora && esHora(a.hora) ? `A las ${a.hora}` : null].filter(Boolean).join("\n") || undefined,
     ...(dia ? { due: `${dia}T00:00:00.000Z` } : {}),
     status: a.estado === "hecha" ? "completed" : "needsAction",
@@ -407,7 +409,7 @@ export async function dejarDePublicar(env, almacen) {
  * Las tareas de Google → aquí. Puro: lo hecho allá se marca hecho; lo nuevo y abierto de allá entra en el sombrero de
  * su lista (o sin sombrero: lo pone después la IA).
  */
-export function cambiosDesdeGoogle(tareas, acciones, { hoy, cuenta, servicio, sombrero = null, lista = "@default" }) {
+export function cambiosDesdeGoogle(tareas, acciones, { hoy, cuenta, servicio, sombrero = null, lista = "@default", empresas = [], sombreroEmpresas = null }) {
   const porId = new Map(acciones.filter((a) => a.google?.id).map((a) => [a.google.id, a]));
   const cambios = [];
   const usadas = new Set();
@@ -421,14 +423,16 @@ export function cambiosDesdeGoogle(tareas, acciones, { hoy, cuenta, servicio, so
       continue;
     }
     if (hecha || !String(t.title ?? "").trim()) continue;
+    // «Revisar copys #Feria del Lente»: va a esa empresa (y a su sombrero), sin el # en el título.
+    const { titulo, cliente } = buscarEmpresa(t.title, empresas);
     // ¿Es una de aquí que perdió su enlace? Se vuelve a enlazar en vez de crear otra (así se duplicaban).
-    const suya = acciones.find((a) => !a.google?.id && a.estado === "abierta" && !usadas.has(a.id) && plano(a.titulo) === plano(t.title));
+    const suya = acciones.find((a) => !a.google?.id && a.estado === "abierta" && !usadas.has(a.id) && (plano(a.titulo) === plano(t.title) || plano(a.titulo) === plano(titulo)));
     if (suya) {
       usadas.add(suya.id);
       cambios.push({ ...suya, google: { cuenta, servicio, lista, id: t.id } });
       continue;
     }
-    cambios.push(nuevaAccion({ titulo: t.title, notas: t.notes ?? "", sombrero, lista: "siguientes", limite: t.due ? String(t.due).slice(0, 10) : null, google: { cuenta, servicio, lista, id: t.id }, origen: "google" }, hoy));
+    cambios.push(nuevaAccion({ titulo: titulo || t.title, notas: t.notes ?? "", sombrero: cliente ? (sombreroEmpresas ?? sombrero) : sombrero, cliente, lista: "siguientes", limite: t.due ? String(t.due).slice(0, 10) : null, google: { cuenta, servicio, lista, id: t.id }, origen: "google" }, hoy));
   }
   return cambios;
 }
@@ -503,18 +507,22 @@ export async function sincronizar(env, almacen, { hoy, forzar = false } = {}) {
         const subir = [];
         const vigencias = dos ? await almacen.vigencias("accion") : new Map();
         const ligadas = new Set(estado.acciones.map((a) => a.google?.id).filter(Boolean));
+        // Las empresas (de Juancito Ads y las que ya llevan las tareas): «#dcasa» en una tarea de allá la lleva a la suya.
+        const datosJ = (await almacen.conexion(SERVICIO_JUANCITO))?.datos;
+        const empresas = empresasConocidas(datosJ?.conectada ? (datosJ.clientes ?? []) : [], estado.acciones);
+        const sombreroEmpresas = sombreroDeJuancito(estado.ajustes);
         for (const l of listas) {
           const r = await api(env, almacen, c.servicio, `${TASKS}/lists/${encodeURIComponent(l.id)}/tasks?${q}`);
           const items = r?.items ?? [];
           const ya = [...estado.acciones, ...cambios];
           if (dos) {
-            const v = vueltaDeTareas({ tareas: items, acciones: estado.acciones, vigencias, hoy });
+            const v = vueltaDeTareas({ tareas: items, acciones: estado.acciones, vigencias, hoy, empresas, sombreroEmpresas });
             cambios = [...cambios, ...v.actualizar];
             borrar.push(...v.borrar);
             subir.push(...v.subir);
           }
           const nuevas = dos ? items.filter((t) => !ligadas.has(t.id)) : items;
-          cambios = [...cambios, ...cambiosDesdeGoogle(nuevas, ya, { hoy, cuenta: c.datos.cuenta, servicio: c.servicio, sombrero: sombreroDeLista(l, sombreros, enlaces), lista: l.id })];
+          cambios = [...cambios, ...cambiosDesdeGoogle(nuevas, ya, { hoy, cuenta: c.datos.cuenta, servicio: c.servicio, sombrero: sombreroDeLista(l, sombreros, enlaces), lista: l.id, empresas, sombreroEmpresas })];
         }
         for (const a of subir.slice(0, 10)) await actualizarTarea(env, almacen, a).catch(() => null);
         if (borrar.length) await almacen.lote(borrar.map((id) => almacen.sentenciaBorrar("accion", id)));

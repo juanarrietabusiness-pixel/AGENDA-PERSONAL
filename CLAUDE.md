@@ -225,6 +225,32 @@ teléfono la lupa abre la búsqueda, «+ Sombrero» va junto al título, `en-cab
 desliza): el tablero empieza arriba. En la computadora un sombrero sin nada abierto es una columna más estrecha (`--columnas`).
 No se quita un sombrero con cosas abiertas.
 
+**#Empresa: la tarea va a su empresa sola** (`src/lib/empresas.js`, puro; decisión de Juan: escribir «#Feria del Lente» o
+«#dcasa» y que se ponga en su empresa, también desde Google Tasks, donde no hay categorías). Lo decide el CÓDIGO, no la
+IA: `buscarEmpresa` compara con los nombres de las empresas (los clientes de Juancito Ads, `estado.empresas` que da
+`/api/estado`, más los `cliente` que ya llevan las tareas: `empresasConocidas`) sin tildes, mayúsculas, espacios ni
+apóstrofos, y vale el principio del nombre por palabras si sólo una empresa empieza así («#dcasa» = «D'CASA Panamá»,
+«#Baby Caleb» = «Baby Caleb Panamá»); gana el más largo y el nombre tiene que terminar donde termina una palabra. La
+tarea toma `cliente`, pasa al sombrero de Juancito Ads (`sombreroDeEmpresas`; si va en un proyecto, se queda en el suyo)
+y el # sale del título. Dónde: en la app, `conHashtags` (tablero.js) dentro de `cambiar` de useAlmacen, sobre todo
+título NUEVO o CAMBIADO (también las etiquetas libres; «#2» se queda en el título), así vale en Tareas, Hoy, Plan,
+crear y editar; en el asistente (`leerOrden`, y el prompt lo dice); en Google Tasks al leer (`cambiosDesdeGoogle`,
+`tareaDeGoogle`: ponerlo allá la pasa a la empresa, quitarlo no la saca) y al escribir (`tituloParaGoogle`: lo de una
+empresa sube con «#Empresa» al final; la huella de la vuelta usa lo mismo, así no se ve como cambio cada 2 minutos); y la
+vuelta de Juancito Ads (`empresasEnTitulos`) pasa a su empresa lo que ya tenía un #Empresa en el título.
+
+**Ordenar a mano** (decisión de Juan: «a veces las organizo por prioridad, no por la que escribí primero»). El asa ⋮⋮ de
+cada fila (`hooks/useOrdenar.js` + `ordenar` de `Fila`; en el teléfono siempre a la vista, en la computadora al pasar):
+se arrastra con el dedo o el ratón (PUNTEROS, no el arrastre de HTML, que en el teléfono no va; la fila sigue al dedo, no
+sale de su lista y las demás se apartan) y con las flechas ↑/↓. Con el asa apretada la fila no empieza el arrastre de
+HTML (`enAsa` en Fila), que sigue llevando la tarea a otra columna, día o bloque. Dos órdenes, cada uno en su sitio: en
+Tareas es el de la columna (`orden`, `reordenar`); en Hoy (el bloque de ahora, tus 3, cada grupo de la derecha), en el
+diálogo de un bloque (`AsignarBloque`) y en Plan es el ORDEN DEL DÍA (`planDia`, `ordenarEnElDia` en semana.js: usa los
+puestos que ya tenía el grupo, así no mueve nada fuera de él, y sólo cambia las de la lista), el mismo de «Prepara tu
+día», de cada bloque (`repartir`) y del aviso por Telegram. En el modo enfoque, también su lista (`ajustes.enfoque.ids`).
+En Plan (Semana y Horas) se suelta una tarea ENCIMA de otra del mismo bloque y queda antes (`antesDe` en `soltar`; una
+raya arriba dice dónde cae).
+
 **Qué es cada cosa y cómo se ve** (decisión de Juan: «el gris es sólo para lo que se repite cada semana»). Cuatro tipos
 al crear (`CrearAqui`) y al editar: **Bloque** (tiempo con tareas dentro, caja de color; sólo en la semana tipo),
 **Evento** (con casillas: «Es con otras personas» = `clase: "reunion"` → icono de personas y aviso por Telegram media hora

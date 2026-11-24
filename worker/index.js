@@ -206,7 +206,8 @@ async function api(req, env, ctx) {
     const sync = Promise.all([juancito.sincronizar(env, almacen, { hoy }), google.sincronizar(env, almacen, { hoy })]).catch(() => null);
     if (despues) despues(sync);
     else await sync;
-    const diasFijos = (await almacen.conexion(juancito.SERVICIO))?.datos?.diasFijos;
+    const datosJ = (await almacen.conexion(juancito.SERVICIO))?.datos;
+    const diasFijos = datosJ?.diasFijos;
     return json({
       ...(await almacen.estado({ completo: true, desde, hasta })),
       usuario,
@@ -214,6 +215,8 @@ async function api(req, env, ctx) {
       servicios: { telegram: hayTelegram(env), google: google.hayGoogle(env) },
       // Las empresas que tocan hoy (los días fijos de Mi día, en Juancito Ads).
       empresasDeHoy: juancito.empresasDelDia(diasFijos, diaSemana(hoy)),
+      // Los nombres de las empresas (los clientes de Juancito Ads): «#dcasa» en una tarea la lleva a la suya.
+      empresas: datosJ?.conectada ? (datosJ.clientes ?? []) : [],
     });
   }
 

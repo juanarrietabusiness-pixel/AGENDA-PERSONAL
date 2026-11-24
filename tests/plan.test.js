@@ -291,9 +291,9 @@ describe("cómo se ve cada cosa en Plan", () => {
 
 describe("Tareas: etiquetas y pasos", () => {
   it("lee las etiquetas que se escriben con #", () => {
-    expect(leerEtiquetas("Llamar a Pedro #llamadas #Iglesia")).toEqual({ titulo: "Llamar a Pedro", etiquetas: ["llamadas", "iglesia"] });
-    expect(leerEtiquetas("Comprar #compras pan")).toEqual({ titulo: "Comprar pan", etiquetas: ["compras"] });
-    expect(leerEtiquetas("Sin etiquetas")).toEqual({ titulo: "Sin etiquetas", etiquetas: [] });
+    expect(leerEtiquetas("Llamar a Pedro #llamadas #Iglesia")).toEqual({ titulo: "Llamar a Pedro", etiquetas: ["llamadas", "iglesia"], cliente: null });
+    expect(leerEtiquetas("Comprar #compras pan")).toEqual({ titulo: "Comprar pan", etiquetas: ["compras"], cliente: null });
+    expect(leerEtiquetas("Sin etiquetas")).toEqual({ titulo: "Sin etiquetas", etiquetas: [], cliente: null });
   });
 
   it("limpia: sin #, en minúsculas, sin repetir y con tope", () => {

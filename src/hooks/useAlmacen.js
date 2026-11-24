@@ -5,6 +5,7 @@ import { AJUSTES_IA_BASE } from "../lib/ia.js";
 import { TEMA_BASE } from "../lib/temas.js";
 import { RITMO_BASE } from "../lib/ritmo.js";
 import { conReino } from "../lib/semana.js";
+import { conHashtags } from "../lib/tablero.js";
 import * as api from "../lib/api.js";
 
 // ============================================================
@@ -107,7 +108,8 @@ export function useAlmacen(hoy) {
     (fn) => {
       const antes = ref.current;
       if (!antes) return;
-      const despues = fn(antes);
+      // Lo escrito con # (una empresa, una etiqueta) va a su sitio, venga de la pantalla que venga.
+      const despues = conHashtags(fn(antes), antes);
       poner(despues);
       if (modo !== "servidor") return;
       const ops = api.cambiosEntre(antes, despues);

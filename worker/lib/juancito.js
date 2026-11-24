@@ -25,6 +25,7 @@
 import { aleatorio, huella } from "./sesion.js";
 import { nuevaAccion } from "../../src/lib/metodo.js";
 import { sombrerosDe } from "../../src/lib/sombreros.js";
+import { empresasEnTitulos, empresasConocidas } from "../../src/lib/empresas.js";
 
 export const ORIGEN = "https://calendario.juancitoads.com";
 export const SERVICIO = "juancito";
@@ -249,6 +250,10 @@ export async function sincronizar(env, almacen, { hoy, forzar = false } = {}) {
     const remotas = leerTareas(await herramienta(env, almacen, "ver_tareas", { estado: "todas" }));
     const sombrero = sombreroDeJuancito(estado.ajustes);
     const cambios = sombrero ? cambiosDesdeJuancito(remotas, estado.acciones, { hoy, sombrero, nombre: estado.ajustes?.nombre, todas: datos.ajustes?.todas }) : [];
+    // Lo que lleva un #Empresa en el título y no está en ella (entró por otro camino): a su empresa.
+    for (const a of empresasEnTitulos(estado.acciones, { empresas: empresasConocidas(datos.clientes ?? [], estado.acciones), sombreros: sombrerosDe(estado.ajustes) })) {
+      if (!cambios.some((x) => x.id === a.id)) cambios.push(a);
+    }
     // Lo de aquí que debía estar allá y no llegó (un fallo de red al crearlo): se crea ahora.
     const sinSubir = sombrero ? estado.acciones.filter((a) => a.sombrero === sombrero && a.estado === "abierta" && !a.juancito?.id && a.origen !== "juancito-ads") : [];
     for (const a of sinSubir.slice(0, 5)) {

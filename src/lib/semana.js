@@ -169,6 +169,30 @@ const ordenDelDia = (dia) => (a, b) => {
 };
 
 /**
+ * Ordenar a mano una lista del día (las tareas de un bloque, tus 3, las sueltas): `ids` en el orden nuevo. Cada una toma
+ * su puesto en el orden del día (`planDia`) usando los puestos que ya tenía el grupo, así no se mueve nada fuera de él;
+ * lo que aún no tenía puesto va detrás de todo lo ordenado ese día. Sólo cambian las de la lista. Puro.
+ */
+export function ordenarEnElDia(acciones, dia, ids) {
+  const quien = new Set(ids);
+  const delGrupo = acciones.filter((a) => quien.has(a.id));
+  const puestos = delGrupo.map((a) => (a.planDia?.dia === dia && Number.isFinite(a.planDia.n) ? a.planDia.n : null)).filter((n) => n !== null).sort((x, y) => x - y);
+  const maximo = Math.max(-1, ...acciones.map((a) => (a.planDia?.dia === dia && Number.isFinite(a.planDia.n) ? a.planDia.n : -1)));
+  while (puestos.length < ids.length) puestos.push(maximo + 1 + puestos.length);
+  // Dos con el mismo puesto (de órdenes de antes) se separan para que el orden nuevo se respete.
+  for (let i = 1; i < puestos.length; i++) if (puestos[i] <= puestos[i - 1]) puestos[i] = puestos[i - 1] + 1;
+  const nuevo = new Map(ids.map((id, i) => [id, puestos[i]]));
+  return acciones.map((a) => (nuevo.has(a.id) && !(a.planDia?.dia === dia && a.planDia.n === nuevo.get(a.id)) ? { ...a, planDia: { dia, n: nuevo.get(a.id) } } : a));
+}
+
+/** Mover una de lugar en una lista (el arrastre y Alt + ↑/↓ de cualquier pantalla): los ids en el orden nuevo. */
+export function moverEnLista(ids, id, destino) {
+  const lista = ids.filter((x) => x !== id);
+  lista.splice(Math.max(0, Math.min(destino, lista.length)), 0, id);
+  return lista;
+}
+
+/**
  * Las tareas de un día repartidas en sus bloques sin pasar de lo que cabe en cada uno mientras haya otro posible.
  * Devuelve { porBloque: Map(id → tareas), fuera: tareas sin bloque }. Las asignadas a mano van primero.
  */

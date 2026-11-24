@@ -17,7 +17,8 @@ const movible = (p) => p.tipo === "bloque" || p.tipo === "compromiso" || p.tipo 
  *   · arrastra en un espacio vacío (o tócalo) para crear algo ahí: `onCrear({ dia, inicio, fin })`;
  *   · arrastra un bloque, un compromiso, una reunión o una tarea para moverlo; su borde de abajo, para estirarlo:
  *     `onMover(pieza, { dia, inicio, fin })`;
- *   · suelta ahí una tarea que arrastras desde el panel: `onSoltar(d, { dia, hora, bloque })`.
+ *   · suelta ahí una tarea que arrastras desde el panel: `onSoltar(d, { dia, hora, bloque })`; encima de otra tarea del
+ *     bloque, `antesDe` (se pone antes de ella).
  * Cada cosa del alto de lo que dura; lo que no es un bloque, en gris y sin caja. Con `tipo`, es la semana tipo.
  */
 export default function SemanaRejilla({ dias, hoy, hora, ajustes, sombreros, tipo = false, elegido = null, onBloque, onAbrir, onCrear, onMover, onSoltar }) {
@@ -167,7 +168,9 @@ export default function SemanaRejilla({ dias, hoy, hora, ajustes, sombreros, tip
                 {...manejar}
                 {...zonaDeSoltar((d, e) => {
                   const b = e.target.closest("[data-bloque]")?.dataset.bloque ?? null;
-                  onSoltar(d, b ? { dia, bloque: b, hora: null } : { dia, hora: aPaso(minDe(e)), bloque: null });
+                  // Encima de una tarea del bloque: se pone antes de ella (el orden del día).
+                  const antesDe = b ? (e.target.closest("[data-tarea]")?.dataset.tarea ?? undefined) : undefined;
+                  onSoltar(d, b ? { dia, bloque: b, hora: null, antesDe } : { dia, hora: aPaso(minDe(e)), bloque: null });
                 })}
               >
                 {libres.map((h) => (
@@ -224,7 +227,7 @@ export default function SemanaRejilla({ dias, hoy, hora, ajustes, sombreros, tip
                           <ul>
                             {p.recordatorios.map((r) => <li key={`r:${r.id}`} className="dentro-rec"><Icon name="bell" size={10} /> {horaCorta(r.inicio)} {r.titulo}</li>)}
                             {p.tareas.slice(0, DENTRO_MAX).map((a) => (
-                              <li key={a.id} draggable onDragStart={(e) => empezarArrastre(e, { tipo: "accion", id: a.id, titulo: a.titulo })}>
+                              <li key={a.id} data-tarea={a.id} draggable onDragStart={(e) => empezarArrastre(e, { tipo: "accion", id: a.id, titulo: a.titulo })}>
                                 <button type="button" onClick={() => onAbrir("accion", a)}><span className="ley-tarea" aria-hidden="true" /> {a.titulo}</button>
                               </li>
                             ))}

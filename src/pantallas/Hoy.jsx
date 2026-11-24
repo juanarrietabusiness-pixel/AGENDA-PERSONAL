@@ -5,11 +5,12 @@ import AnadirRapido from "../componentes/AnadirRapido.jsx";
 import PrepararDia from "../componentes/PrepararDia.jsx";
 import LoQueViene from "../componentes/LoQueViene.jsx";
 import { useDeslizar } from "../hooks/useDeslizar.js";
+import { useOrdenar } from "../hooks/useOrdenar.js";
 import { textoCorto, textoLargo, sumarDias, rangoCorto, horaCorta, minutos, aHora } from "../lib/fechas.js";
 import { sombrerosDe, estiloDe } from "../lib/sombreros.js";
 import { variante } from "../lib/mensajes.js";
 import { nuevaAccion } from "../lib/metodo.js";
-import { ahoraYDespues, tareasDelBloque, carga, semanaDelDia, seriesTraidas, claseDeRitmo, textoHoras } from "../lib/semana.js";
+import { ahoraYDespues, tareasDelBloque, carga, semanaDelDia, seriesTraidas, claseDeRitmo, textoHoras, ordenarEnElDia } from "../lib/semana.js";
 import { ORDENES, rango, mover, tituloDe, accionesDelPeriodo, sinFecha, ordenarPor, enfoqueDelDia, TRES, eventosPorAgendar, marcasDeDias } from "../lib/agenda.js";
 import { agendaDelDia, indiceAhora, gruposDeTareas, avanceDelBloque } from "../lib/vistaHoy.js";
 
@@ -72,6 +73,15 @@ export default function Hoy({ estado, hoy, hora, onHecha, onAbrir, onDecidir, on
   const [verReserva, setVerReserva] = useState(false);
   const [preparando, setPreparando] = useState(null);
   const [nuevaEnBloque, setNuevaEnBloque] = useState("");
+  // Ordenar a mano cualquier lista del día (el bloque de ahora, tus 3, cada bloque de la derecha): queda en el orden
+  // del día (`planDia`), el mismo que usan «Prepara tu día», Plan y el aviso de cada bloque. En el enfoque, también su lista.
+  const ord = useOrdenar((clave, ids) =>
+    cambiar?.((e) => {
+      const en = e.ajustes?.enfoque;
+      const enfoque = clave === "centro" && en?.dia === hoy ? { ...en, ids: [...ids, ...(en.ids ?? []).filter((x) => !ids.includes(x))] } : en;
+      return { ...e, acciones: ordenarEnElDia(e.acciones, dia, ids), ajustes: enfoque === en ? e.ajustes : { ...e.ajustes, enfoque } };
+    }),
+  );
 
   const r = rango("dia", dia);
   const ctx = { hoy, proyectos, sombreros };
@@ -176,10 +186,11 @@ export default function Hoy({ estado, hoy, hora, onHecha, onAbrir, onDecidir, on
     recordar("orden", o);
   };
 
-  const filas = (lista, { conDecidir = false } = {}) => (
+  // `clave`: la lista se ordena a mano (asa ⋮⋮); sin clave, no (lo sin fecha y lo hecho).
+  const filas = (lista, { conDecidir = false, clave = null } = {}) => (
     <ul className="lista">
       {lista.map((a) => (
-        <Fila key={a.id} accion={a} hoy={hoy} sombreros={sombreros} proyectos={proyectos} onHecha={onHecha} onAbrir={(x) => onAbrir("accion", x)} onEnfoque={onEnfoque} mostrarDia={a.cuando !== dia}>
+        <Fila key={a.id} accion={a} hoy={hoy} sombreros={sombreros} proyectos={proyectos} onHecha={onHecha} onAbrir={(x) => onAbrir("accion", x)} onEnfoque={onEnfoque} mostrarDia={a.cuando !== dia} ordenar={clave && cambiar && lista.length > 1 ? ord.de(a, lista, clave) : null}>
           {conDecidir && a.estado === "abierta" && a.cuando && a.cuando < hoy && (
             <div className="botones decidir" role="group" aria-label={`¿Cuándo la haces? ${a.titulo}`}>
               <button type="button" className="boton" onClick={() => onDecidir(a.id, "hoy")}>Hoy</button>
@@ -193,9 +204,11 @@ export default function Hoy({ estado, hoy, hora, onHecha, onAbrir, onDecidir, on
     </ul>
   );
 
-  const compactas = (lista, extra = () => ({}), clase = "") => (
+  const compactas = (lista, extra = () => ({}), clase = "", clave = null) => (
     <ul className={`lista lista-compacta ${clase}`}>
-      {lista.map((a) => <Fila key={a.id} accion={a} hoy={hoy} sombreros={sombreros} proyectos={proyectos} compacta onHecha={onHecha} onAbrir={(x) => onAbrir("accion", x)} onEnfoque={onEnfoque} mostrarDia={a.cuando !== hoy} {...extra(a)} />)}
+      {lista.map((a) => (
+        <Fila key={a.id} accion={a} hoy={hoy} sombreros={sombreros} proyectos={proyectos} compacta onHecha={onHecha} onAbrir={(x) => onAbrir("accion", x)} onEnfoque={onEnfoque} mostrarDia={a.cuando !== hoy} ordenar={clave && cambiar && lista.length > 1 ? ord.de(a, lista, clave) : null} {...extra(a)} />
+      ))}
     </ul>
   );
 
@@ -280,7 +293,7 @@ export default function Hoy({ estado, hoy, hora, onHecha, onAbrir, onDecidir, on
       ) : (
         (bloqueVista || enfoqueActivo) && (
           <div className="foco-lista">
-            {enCentro.length ? compactas(enCentro, () => ({}), "con-siguiente") : vacio(enfoqueActivo ? "¡Terminaste lo de este rato! Añade lo siguiente o sal del enfoque." : "Nada planeado para este bloque.")}
+            {enCentro.length ? compactas(enCentro, () => ({}), "con-siguiente", "centro") : vacio(enfoqueActivo ? "¡Terminaste lo de este rato! Añade lo siguiente o sal del enfoque." : "Nada planeado para este bloque.")}
             {!enfoqueActivo && cargaAhora?.sobra > 0 && <p className="foco-nota rojo-texto">No cabe todo: {textoHoras(cargaAhora.ocupado)} de tareas en {textoHoras(cargaAhora.cabe)}.</p>}
             {cambiar && bloqueVista && (
               <form className="foco-anadir" onSubmit={anadirAlBloque}>
@@ -303,7 +316,7 @@ export default function Hoy({ estado, hoy, hora, onHecha, onAbrir, onDecidir, on
               </span>
             )}
           </div>
-          {tresFuera.length > 0 && compactas(tresFuera, (a) => ({ onHecha: (id) => onHecha(id, { fijar: true }), onHoyNo: a.enfoque !== hoy ? onNoHoy : undefined }))}
+          {tresFuera.length > 0 && compactas(tresFuera, (a) => ({ onHecha: (id) => onHecha(id, { fijar: true }), onHoyNo: a.enfoque !== hoy ? onNoHoy : undefined }), "", "tres")}
           {tresFuera.length === 0 && tresAbiertas.length > 0 && <p className="foco-ayuda">Las que te quedan van en este bloque, arriba.</p>}
           {tresFuera.some((a) => a.enfoque !== hoy) && (
             <p className="foco-ayuda">
@@ -345,7 +358,7 @@ export default function Hoy({ estado, hoy, hora, onHecha, onAbrir, onDecidir, on
       </div>
       <div className="foco-tres">
         <div className="foco-cabeza"><h3><Icon name="star" size={13} /> Tus {TRES}</h3></div>
-        {tresDelDia.length ? compactas(tresDelDia) : vacio(dia > hoy ? "Aún no lo preparaste." : "No escogiste tus 3 ese día.")}
+        {tresDelDia.length ? compactas(tresDelDia, () => ({}), "", "tres") : vacio(dia > hoy ? "Aún no lo preparaste." : "No escogiste tus 3 ese día.")}
         {cambiar && dia > hoy && (
           <button type="button" className="boton fantasma foco-preparar" onClick={() => setPreparando({ dia })}><Icon name="list" size={15} /> Preparar este día</button>
         )}
@@ -486,7 +499,7 @@ export default function Hoy({ estado, hoy, hora, onHecha, onAbrir, onDecidir, on
         datos.grupos.map((g) => (
           <div key={g.clave} className="grupo-hoy">
             {tituloGrupo(g)}
-            {filas(g.tareas, { conDecidir: g.tipo === "decidir" })}
+            {filas(g.tareas, { conDecidir: g.tipo === "decidir", clave: g.clave })}
           </div>
         ))
       ) : (

@@ -10,6 +10,8 @@
 import { ordenarPor } from "./agenda.js";
 import { lunesDe, sumarDias } from "./fechas.js";
 import { limpiarEtiquetas } from "./metodo.js";
+import { buscarEmpresa, conSuEmpresa, empresasConocidas } from "./empresas.js";
+import { sombrerosDe } from "./sombreros.js";
 
 export const FILTROS = Object.freeze({
   todo: "Todo",
@@ -131,11 +133,40 @@ export function moverUnPuesto(acciones, grupo, id, paso) {
 /** ¿Lleva esa etiqueta? La empresa (cliente de Juancito Ads) cuenta como etiqueta. */
 export const tieneEtiqueta = (a, etiqueta) => (a.etiquetas ?? []).includes(etiqueta) || plano(a.cliente ?? "") === plano(etiqueta);
 
-/** «Llamar a Pedro #llamadas #iglesia» → { titulo: "Llamar a Pedro", etiquetas: ["llamadas", "iglesia"] }. */
-export function leerEtiquetas(texto) {
-  const etiquetas = [...String(texto ?? "").matchAll(/#([\p{L}\p{N}_-]+)/gu)].map((m) => m[1]);
-  const titulo = String(texto ?? "").replace(/#[\p{L}\p{N}_-]+/gu, "").replace(/\s{2,}/g, " ").trim();
-  return { titulo, etiquetas: limpiarEtiquetas(etiquetas) };
+/** Una etiqueta escrita con #: lleva al menos una letra («#2» de «Ensayo #2» se queda en el título). */
+const ETIQUETA = /#(?=[\p{N}_-]*\p{L})[\p{L}\p{N}_-]+/gu;
+
+/**
+ * «Llamar a Pedro #llamadas #iglesia» → { titulo: "Llamar a Pedro", etiquetas: ["llamadas", "iglesia"], cliente: null }.
+ * Con `empresas`, primero se busca la de un #Empresa («Revisar copys #Feria del Lente» → cliente «Feria del Lente»).
+ */
+export function leerEtiquetas(texto, empresas = []) {
+  const { titulo: resto, cliente } = buscarEmpresa(texto, empresas);
+  const etiquetas = [...resto.matchAll(ETIQUETA)].map((m) => m[0].slice(1));
+  const titulo = resto.replace(ETIQUETA, "").replace(/\s+([,.;:!?])/g, "$1").replace(/\s{2,}/g, " ").trim();
+  return { titulo, etiquetas: limpiarEtiquetas(etiquetas), cliente };
+}
+
+/**
+ * Lo que se escribe en la app con # en el título (nuevo o cambiado): su empresa (y Trabajo) y sus etiquetas, fuera del
+ * título. Lo aplica la pantalla en cada cambio, así vale igual en Tareas, Hoy, Plan, crear o editar. Lo que ya estaba
+ * (un título de Google con #) no se toca mientras no cambie.
+ */
+export function conHashtags(despues, antes) {
+  const lista = despues?.acciones;
+  if (!Array.isArray(lista) || !lista.some((a) => String(a?.titulo ?? "").includes("#"))) return despues;
+  const previas = new Map((antes?.acciones ?? []).map((a) => [a.id, a.titulo]));
+  const ctx = { empresas: empresasConocidas(despues.empresas ?? [], lista), sombreros: sombrerosDe(despues.ajustes ?? {}) };
+  let cambio = false;
+  const acciones = lista.map((a) => {
+    if (!String(a?.titulo ?? "").includes("#") || previas.get(a.id) === a.titulo) return a;
+    let b = conSuEmpresa(a, ctx);
+    const { titulo, etiquetas } = leerEtiquetas(b.titulo);
+    if (etiquetas.length && titulo) b = { ...b, titulo, etiquetas: limpiarEtiquetas([...(b.etiquetas ?? []), ...etiquetas]) };
+    if (b !== a) cambio = true;
+    return b;
+  });
+  return cambio ? { ...despues, acciones } : despues;
 }
 
 /** Las etiquetas en uso (las tuyas y las empresas), con cuántas tareas abiertas lleva cada una. */

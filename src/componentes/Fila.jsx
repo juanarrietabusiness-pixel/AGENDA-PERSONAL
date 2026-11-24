@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import Icon from "./Icon.jsx";
 import { sombrero, estiloDe } from "../lib/sombreros.js";
 import { urgencia } from "../lib/prioridad.js";
@@ -10,8 +11,11 @@ const TEXTO_URGENCIA = { vencida: "Se pasó", hoy: "Vence hoy", mañana: "Vence 
 /**
  * Una tarea o un recordatorio: el círculo para marcarla (o desmarcarla), el título —que abre la edición— y lo que hay
  * que saber de ella sin abrirla. `compacta` deja sólo lo urgente (el color ya dice el sombrero): para «Tus 3» y Plan.
+ * `ordenar` (de `useOrdenar`) le pone su asa ⋮⋮ para ordenarla a mano en su lista.
  */
-export default function Fila({ accion, hoy, sombreros, proyectos = [], onHecha, onAbrir, onEnfoque, onHoyNo, mostrarDia = true, compacta = false, arrastrable = false, zona = null, onTecla = null, children }) {
+export default function Fila({ accion, hoy, sombreros, proyectos = [], onHecha, onAbrir, onEnfoque, onHoyNo, mostrarDia = true, compacta = false, arrastrable = false, zona = null, onTecla = null, ordenar = null, children }) {
+  // Con el asa apretada, la fila no empieza el arrastre de HTML (el que la lleva a otro día o a otra columna).
+  const enAsa = useRef(false);
   const s = sombrero(accion.sombrero, sombreros);
   const u = urgencia(accion, hoy);
   const hecha = accion.estado === "hecha";
@@ -26,10 +30,18 @@ export default function Fila({ accion, hoy, sombreros, proyectos = [], onHecha, 
   const urgente = u && <span className={`chip ${u === "vencida" ? "rojo" : "ambar"}`}>{TEXTO_URGENCIA[u]}{accion.limite && u !== "hoy" && u !== "mañana" ? ` · ${textoFecha(accion.limite, hoy)}` : ""}</span>;
   return (
     <li
-      className={`accion${hecha ? " hecha" : ""}${compacta ? " compacta" : ""}${arrastrable ? " arrastrable" : ""}`}
-      style={estiloDe(accion.sombrero, sombreros)}
+      ref={ordenar?.ref}
+      className={`accion${hecha ? " hecha" : ""}${compacta ? " compacta" : ""}${arrastrable ? " arrastrable" : ""}${ordenar ? " ordenable" : ""}${ordenar?.moviendo ? " moviendo" : ""}`}
+      style={{ ...estiloDe(accion.sombrero, sombreros), ...(ordenar?.style ?? {}) }}
       draggable={arrastrable || undefined}
-      onDragStart={arrastrable ? (e) => empezarArrastre(e, { tipo: "accion", id: accion.id, titulo: accion.titulo }) : undefined}
+      onDragStart={
+        arrastrable
+          ? (e) => {
+              if (enAsa.current) return e.preventDefault();
+              empezarArrastre(e, { tipo: "accion", id: accion.id, titulo: accion.titulo });
+            }
+          : undefined
+      }
       onKeyDown={onTecla ? (e) => onTecla(e, accion) : undefined}
       {...(zona ?? {})}
     >
@@ -92,6 +104,25 @@ export default function Fila({ accion, hoy, sombreros, proyectos = [], onHecha, 
         {!compacta && (
           <button type="button" className="editar-fila" aria-label={`Editar: ${accion.titulo}`} title="Editar: cambiar el tipo, el día, las notas…" onClick={() => onAbrir?.(accion)}>
             <Icon name="pencil" size={15} />
+          </button>
+        )}
+        {ordenar && !hecha && (
+          <button
+            {...ordenar.asa}
+            onPointerDown={(e) => {
+              enAsa.current = true;
+              ordenar.asa.onPointerDown(e);
+            }}
+            onPointerUp={(e) => {
+              enAsa.current = false;
+              ordenar.asa.onPointerUp(e);
+            }}
+            onPointerCancel={(e) => {
+              enAsa.current = false;
+              ordenar.asa.onPointerCancel(e);
+            }}
+          >
+            <Icon name="grip" size={15} />
           </button>
         )}
       </div>

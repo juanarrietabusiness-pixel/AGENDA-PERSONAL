@@ -32,6 +32,7 @@ import { aplicarRitmo } from "./ritmo.js";
 import { limpiarAprendizajes } from "./cerebro.js";
 import { porAgendar, esTodoElDia } from "./agenda.js";
 import { hastaElEvento } from "./proyectos.js";
+import { buscarEmpresa, sombreroDeEmpresas } from "./empresas.js";
 
 export const TIPOS = Object.freeze(["accion", "evento", "recordatorio", "idea", "fecha-especial", "referencia", "ajuste", "ritmo", "sombrero"]);
 export const OPERACIONES = Object.freeze(["completar", "reabrir", "posponer", "editar", "borrar", "soltar", "delegar"]);
@@ -165,12 +166,15 @@ export function leerOrden(respuesta, ctx = {}) {
       continue;
     }
 
-    const titulo = limpiarTitulo(e.titulo);
+    // «Revisar copys #Feria del Lente»: la empresa sale del título (si el modelo lo dejó) y la tarea va a Trabajo.
+    const conEmpresa = buscarEmpresa(limpiarTitulo(e.titulo), clientes);
+    const titulo = conEmpresa.titulo;
     if (!titulo) {
       r.avisos.push("Un elemento venía sin título; lo dejé fuera.");
       continue;
     }
-    const s = esSombrero(e.sombrero, sombreros) ? e.sombrero : null;
+    const sPedido = esSombrero(e.sombrero, sombreros) ? e.sombrero : null;
+    const s = conEmpresa.cliente && !e.proyecto && e.tipo !== "evento" ? (sombreroDeEmpresas(sombreros) ?? sPedido) : sPedido;
     const repiteValida = (() => {
       if (!e.repite?.regla) return null;
       try {
@@ -189,7 +193,7 @@ export function leerOrden(respuesta, ctx = {}) {
     const minutosPedidos = DURACIONES.includes(Number(e.minutos)) ? Number(e.minutos) : null;
     const notas = texto(e.notas, 1000);
     const valor = VALORES.includes(e.valor) ? e.valor : null;
-    const cliente = clientePara(e.cliente, clientes);
+    const cliente = conEmpresa.cliente ?? clientePara(e.cliente, clientes);
 
     // El proyecto: uno que ya existe, o uno nuevo si trae subtareas o fecha límite.
     let proyecto = proyectoPara(e.proyecto, s, todosLosProyectos);

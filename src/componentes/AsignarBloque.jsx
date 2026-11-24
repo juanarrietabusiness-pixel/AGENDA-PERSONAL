@@ -1,7 +1,8 @@
 import { useId, useState } from "react";
 import Icon from "./Icon.jsx";
 import { useDialogo } from "../hooks/useDialogo.js";
-import { tareasDelBloque, carga, textoHoras as horas } from "../lib/semana.js";
+import { useOrdenar } from "../hooks/useOrdenar.js";
+import { tareasDelBloque, carga, textoHoras as horas, ordenarEnElDia } from "../lib/semana.js";
 import { ordenarPor } from "../lib/agenda.js";
 import { nuevaAccion } from "../lib/metodo.js";
 import { estiloDe, nombreDe } from "../lib/sombreros.js";
@@ -10,14 +11,17 @@ import { textoLargo, textoHora } from "../lib/fechas.js";
 /**
  * Un bloque de un día (Trabajo, martes de 8 a 12): qué tareas van ahí, cuánto ocupan frente a lo que dura, y añadir
  * más. Asignar es poner la tarea ese día y en ese bloque; las planeadas ese día (y las que vencen pronto) ya caen aquí
- * solas, por su nombre (empresa, etiqueta, proyecto) o por su sombrero (`repartir`).
+ * solas, por su nombre (empresa, etiqueta, proyecto) o por su sombrero (`repartir`). Se ordenan a mano por su asa
+ * ⋮⋮ (con el dedo, el ratón o las flechas): es el orden del día, el mismo de Hoy.
  */
 export default function AsignarBloque({ bloque, dia, hoy, acciones, proyectos = [], sombreros, todos = [], ritmo = null, cambiar, avisar, onCerrar, onEditar = null }) {
   const ref = useDialogo(onCerrar);
   const id = useId();
   const [nueva, setNueva] = useState("");
   const ctx = { hoy, proyectos, sombreros };
-  const en = ordenarPor(tareasDelBloque(acciones, bloque, dia, { todos, ritmo, hoy, proyectos, sombreros }), "prioridad", ctx);
+  // En el orden del día (el que pusiste a mano o en «Prepara tu día»); lo demás, por prioridad.
+  const en = tareasDelBloque(ordenarPor(acciones, "prioridad", ctx), bloque, dia, { todos, ritmo, hoy, proyectos, sombreros });
+  const ord = useOrdenar((_, ids) => cambiar((x) => ({ ...x, acciones: ordenarEnElDia(x.acciones, dia, ids) })));
   const c = carga(en, bloque);
   const candidatas = ordenarPor(
     acciones.filter((a) => a.estado === "abierta" && a.lista === "siguientes" && (a.clase ?? "tarea") === "tarea" && !en.some((x) => x.id === a.id) && (!bloque.sombrero || a.sombrero === bloque.sombrero)),
@@ -52,8 +56,11 @@ export default function AsignarBloque({ bloque, dia, hoy, acciones, proyectos = 
         <h3 className="sub-semana">En este bloque</h3>
         {en.length ? (
           <ul className="lista-asignar">
-            {en.map((a) => (
-              <li key={a.id}>
+            {en.map((a) => {
+              const o = en.length > 1 ? ord.de(a, en, "bloque") : null;
+              return (
+              <li key={a.id} ref={o?.ref} style={o?.style} className={o?.moviendo ? "moviendo" : undefined}>
+                {o && <button {...o.asa}><Icon name="grip" size={15} /></button>}
                 <span>{a.titulo} <small>{horas(Number(a.minutos) || 30)}</small></span>
                 {a.bloque === bloque.id ? (
                   <button type="button" className="boton fantasma" onClick={() => poner(a.id, { bloque: null })}>Quitar</button>
@@ -61,7 +68,8 @@ export default function AsignarBloque({ bloque, dia, hoy, acciones, proyectos = 
                   <button type="button" className="boton fantasma" onClick={() => poner(a.id, { cuando: null, bloque: null })} title="Sale de este día y vuelve a «Sin fecha»">Otro día</button>
                 )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         ) : (
           <p className="vacio">Nada todavía.</p>

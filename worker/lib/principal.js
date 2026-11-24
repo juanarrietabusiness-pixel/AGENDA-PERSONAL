@@ -26,6 +26,7 @@ import { sombreroPorTitulo } from "../../src/lib/semana.js";
 import { sombrerosDe } from "../../src/lib/sombreros.js";
 import { ocurrencias, leerRegla } from "../../src/lib/recurrencia.js";
 import { sumarDias, diaSemana } from "../../src/lib/fechas.js";
+import { buscarEmpresa, tituloParaGoogle } from "../../src/lib/empresas.js";
 
 /** Lo que Kairos escribe al final de la descripción de lo que crea en Google. */
 export const SUFIJO = "— Agenda personal";
@@ -271,14 +272,20 @@ export function vueltaDeEventos({ leidos = [], leidosCal = new Set(), eventos = 
   return { actualizar, subir, verificar, adoptar, borrarEnGoogle: [...borrarEnGoogle.values()] };
 }
 
-/** Una tarea de Google → los campos de Kairos que cambia (título, notas, fecha, hecha). */
-export function tareaDeGoogle(k, t, hoy) {
+/**
+ * Una tarea de Google → los campos de Kairos que cambia (título, notas, fecha, hecha). Un #Empresa en el título de allá
+ * la pone en esa empresa; quitarlo allá no la saca de su empresa (lo de antes subió sin él).
+ */
+export function tareaDeGoogle(k, t, hoy, empresas = [], sombreroEmpresas = null) {
   const due = t.due ? String(t.due).slice(0, 10) : null;
   const hecha = t.status === "completed";
   const fecha = k.limite ? { limite: due } : { cuando: due };
+  const { titulo, cliente } = buscarEmpresa(String(t.title ?? k.titulo).trim(), k.cliente ? [k.cliente, ...empresas] : empresas);
   return {
     ...k,
-    titulo: String(t.title ?? k.titulo).trim().slice(0, 300) || k.titulo,
+    titulo: titulo.slice(0, 300) || k.titulo,
+    ...(cliente ? { cliente } : {}),
+    ...(cliente && cliente !== k.cliente && sombreroEmpresas && !k.proyectoId ? { sombrero: sombreroEmpresas } : {}),
     notas: sinHoraEnNotas(t.notes),
     ...fecha,
     ...(hecha && k.estado !== "hecha" ? { estado: "hecha", hechaEl: hoy, enfoque: null } : {}),
@@ -286,14 +293,14 @@ export function tareaDeGoogle(k, t, hoy) {
   };
 }
 
-const huellaTareaKairos = (k) => [String(k.titulo ?? "").trim(), sinHoraEnNotas(k.notas), k.limite ?? k.cuando ?? null, k.estado === "hecha"].join("|");
+const huellaTareaKairos = (k) => [tituloParaGoogle(k), sinHoraEnNotas(k.notas), k.limite ?? k.cuando ?? null, k.estado === "hecha"].join("|");
 const huellaTareaGoogle = (t) => [String(t.title ?? "").trim(), sinHoraEnNotas(t.notes), t.due ? String(t.due).slice(0, 10) : null, t.status === "completed"].join("|");
 
 /**
  * Las tareas ligadas de una lista de Google Tasks, en los dos sentidos. `tareas`: lo que devolvió Google (con las
  * borradas: showDeleted). Devuelve { actualizar, borrar (ids de Kairos), subir }.
  */
-export function vueltaDeTareas({ tareas = [], acciones = [], vigencias = new Map(), hoy }) {
+export function vueltaDeTareas({ tareas = [], acciones = [], vigencias = new Map(), hoy, empresas = [], sombreroEmpresas = null }) {
   const porGoogle = new Map(acciones.filter((a) => a.google?.id).map((a) => [a.google.id, a]));
   const actualizar = [];
   const borrar = [];
@@ -307,7 +314,7 @@ export function vueltaDeTareas({ tareas = [], acciones = [], vigencias = new Map
       continue;
     }
     if (huellaTareaKairos(k) === huellaTareaGoogle(t)) continue;
-    if (masNuevo) actualizar.push(tareaDeGoogle(k, t, hoy));
+    if (masNuevo) actualizar.push(tareaDeGoogle(k, t, hoy, empresas, sombreroEmpresas));
     else subir.push(k);
   }
   return { actualizar, borrar, subir };

@@ -16,7 +16,7 @@ import CrearAqui from "../componentes/CrearAqui.jsx";
 import { useDialogo } from "../hooks/useDialogo.js";
 import { useMedia } from "../hooks/useMedia.js";
 import { piezasDelDia, huecos, ventanaDelDia, duracionCercana, esRutinario } from "../lib/rejilla.js";
-import { seriesTraidas, horasPorSombrero, semanaDelDia, diaEnBloques, minutosSinSombrero, porRevisar, textoHoras, moverSiempre, tareasDelDia, diaAutomatico } from "../lib/semana.js";
+import { seriesTraidas, horasPorSombrero, semanaDelDia, diaEnBloques, minutosSinSombrero, porRevisar, textoHoras, moverSiempre, tareasDelDia, diaAutomatico, ordenarEnElDia, moverEnLista } from "../lib/semana.js";
 import { zonaDeSoltar, empezarArrastre } from "../lib/arrastre.js";
 
 const EN_BLOQUE = 3; // tareas que se ven dentro de un bloque; las demás, al tocarlo
@@ -212,10 +212,24 @@ export default function Plan({ estado, hoy, hora, cambiar, onHecha, onAbrir, avi
   };
 
   /** Soltar una tarea (o una reunión) en un día, a una hora o en un bloque. `hora`/`bloque` sin dar: se quedan como estaban. */
-  const soltar = (d, { dia, hora: h, bloque }) => {
+  const soltar = (d, { dia, hora: h, bloque, antesDe }) => {
     if (d.tipo === "accion") {
       const a = acciones.find((x) => x.id === d.id);
       if (!a) return;
+      // Soltada encima de otra tarea del mismo bloque (o de las del día): se pone antes de ella, en el orden del día.
+      if (antesDe && antesDe !== a.id) {
+        const p = porDia.find((x) => x.dia === dia);
+        const lista = (bloque ? p?.bloques.find((x) => x.bloque.id === bloque)?.tareas : p?.tareas) ?? [];
+        const ids = lista.map((x) => x.id);
+        const yaEstaba = ids.includes(a.id);
+        const orden = moverEnLista(ids, a.id, ids.filter((x) => x !== a.id).indexOf(antesDe));
+        cambiar((s) => {
+          const movidas = yaEstaba ? s.acciones : s.acciones.map((x) => (x.id === a.id ? { ...x, cuando: dia, ...(bloque ? { bloque } : {}) } : x));
+          return { ...s, acciones: ordenarEnElDia(movidas, dia, orden) };
+        });
+        const otra = lista.find((x) => x.id === antesDe);
+        return avisar(`«${a.titulo}» va antes de «${otra?.titulo ?? "la otra"}»${yaEstaba ? "" : `, ${textoCorto(dia, hoy)}`}.`);
+      }
       cambiar((s) => ({ ...s, acciones: s.acciones.map((x) => (x.id === a.id ? { ...x, cuando: dia, ...(h !== undefined ? { hora: h } : {}), ...(bloque !== undefined ? { bloque } : {}) } : x)) }));
       const nombreBloque = bloque && ritmo.find((b) => b.id === bloque)?.titulo?.trim();
       return avisar(`«${a.titulo}»: ${textoCorto(dia, hoy)}${h ? `, ${horaCorta(h)}` : ""}${nombreBloque ? `, en ${nombreBloque}` : ""}.`);
@@ -482,7 +496,7 @@ function DiaPlan({ dia, hoy, hora, ajustes, tipo, visto, elegido = false, evento
       )}
       {tareas.length > 0 && (
         <ul className="dia-tareas" aria-label="Tareas del día">
-          {tareas.map((a) => <Tarea key={a.id} a={a} sombreros={sombreros} onAbrir={onAbrir} />)}
+          {tareas.map((a) => <Tarea key={a.id} a={a} sombreros={sombreros} onAbrir={onAbrir} onAntes={tipo ? null : (d, antesDe) => onSoltar(d, { dia, antesDe })} />)}
         </ul>
       )}
       <ul className="dia-cosas">
@@ -501,7 +515,7 @@ function DiaPlan({ dia, hoy, hora, ajustes, tipo, visto, elegido = false, evento
               {(x.recordatorios.length > 0 || x.tareas.length > 0) && (
                 <ul className="pl-dentro">
                   {x.recordatorios.map((r) => <Recordatorio key={`r:${r.id}`} r={r} onAbrir={onAbrir} />)}
-                  {x.tareas.slice(0, EN_BLOQUE).map((a) => <Tarea key={a.id} a={a} onAbrir={onAbrir} />)}
+                  {x.tareas.slice(0, EN_BLOQUE).map((a) => <Tarea key={a.id} a={a} onAbrir={onAbrir} onAntes={tipo ? null : (d, antesDe) => onSoltar(d, { dia, bloque: x.bloque.id, antesDe })} />)}
                   {x.tareas.length > EN_BLOQUE && (
                     <li><button type="button" className="pl-mas" onClick={() => onBloque(x.bloque, dia)}>y {x.tareas.length - EN_BLOQUE} más</button></li>
                   )}
@@ -543,9 +557,17 @@ function Recordatorio({ r, sombreros, suelto = false, onAbrir }) {
   );
 }
 
-function Tarea({ a, sombreros, onAbrir }) {
+/** Una tarea en Plan: se arrastra a otro día o bloque, y soltando otra encima se pone antes de ella (`onAntes`). */
+function Tarea({ a, sombreros, onAbrir, onAntes = null }) {
+  const [encima, setEncima] = useState(false);
   return (
-    <li className="pl-tarea" style={sombreros ? estiloDe(a.sombrero, sombreros) : undefined} draggable onDragStart={(e) => empezarArrastre(e, { tipo: "accion", id: a.id, titulo: a.titulo })}>
+    <li
+      className={`pl-tarea${encima ? " soltar-antes" : ""}`}
+      style={sombreros ? estiloDe(a.sombrero, sombreros) : undefined}
+      draggable
+      onDragStart={(e) => empezarArrastre(e, { tipo: "accion", id: a.id, titulo: a.titulo })}
+      {...(onAntes ? zonaDeSoltar((d) => d.id !== a.id && onAntes(d, a.id), setEncima) : {})}
+    >
       <button type="button" onClick={() => onAbrir("accion", a)}>
         <span className="ley-tarea" aria-hidden="true" />
         <span>{a.titulo}</span>
