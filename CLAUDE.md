@@ -352,13 +352,19 @@ y el aviso de Telegram de media hora antes. **Las reuniones le quitan tiempo a s
 contar con esos minutos; `carga(tareas, bloque, reuniones)` resta lo mismo de lo que cabe. Lo pasan Hoy («Ahora» y los
 grupos), Plan (Semana) y el diálogo de un bloque; `rodarPendientes` todavía no.
 
-**El editor, sólo lo que hace falta** (decisión de Juan): Qué, ¿Qué es?, Sombrero, Proyecto, Cuándo, Hora, Fecha límite,
-Se repite, Importante, Pasos y Notas. Fuera de la pantalla (los datos se conservan): Cuánto toma, Valor, Lista, «La puede
-hacer otra persona» / «La espero de» y el campo de Etiquetas. La empresa y las etiquetas salen como chips con × debajo del
-título (se ponen escribiendo #algo en el título: `conHashtags`). Los pasos van plegados («+ Añadir pasos») y, con alguno,
-«Convertir en proyecto» (`aProyecto` en tablero.js: el proyecto con su nombre y sombrero, cada paso una tarea suya, los
-hechos hechos, y el primero abierto hereda día, hora, ★ y bloque; no a una tarea de Juancito Ads). El editor quita de lo
-que guarda lo que sólo sirve para pintar (`dia`, `clave`, `estaVez`).
+**El editor, sólo lo que hace falta y sin desplazarse** (decisiones de Juan: «el cuadro es gigantesco»; Editar.jsx,
+`.dialogo.editor` en index.css). Como el detalle de una tarea en Google Tasks: arriba el círculo para marcarla hecha, el
+título (sin caja) y cerrar; debajo, la empresa y las etiquetas como chips con × (se ponen escribiendo #algo en el título:
+`conHashtags`); «¿Qué es?» en tres botones pequeños (`.segmentos`), y un evento suma ahí mismo «Con otras personas» y
+«Especial»; luego las PROPIEDADES, una por línea con su icono y sin rótulo (`.prop`: cuándo y hora, se repite con sus días,
+«Añadir fecha límite» que se abre al tocarlo, sombrero + proyecto + «Importante»); «Subtareas» (los `pasos` de siempre:
+en pantalla se llaman SUBTAREAS, también «2/4 subtareas» en Tareas) con su línea «+ Añadir subtarea» y «Convertir en
+proyecto» (`aProyecto` en tablero.js: el proyecto con su nombre y sombrero, cada subtarea una tarea suya, las hechas
+hechas, y la primera abierta hereda día, hora, ★ y bloque; no a una tarea de Juancito Ads); notas en dos líneas. Borrar,
+Cancelar y Guardar van en un pie FIJO (`.editor-pie`; sólo el cuerpo se desplaza). Una tarea normal mide ~500 px y cabe
+sin desplazarse en la computadora y en el teléfono. Fuera de la pantalla (los datos se conservan): Cuánto toma, Valor,
+Lista, «La puede hacer otra persona» / «La espero de» y el campo de Etiquetas. El editor quita de lo que guarda lo que
+sólo sirve para pintar (`dia`, `clave`, `estaVez`).
 
 **El micrófono en el iPhone instalado** (`IOS_INSTALADA` en Burbuja.jsx): iOS no recuerda el permiso del micrófono para
 las apps de la pantalla de inicio (lo pide cada vez; error de WebKit 215884), y no se arregla desde el código. Ahí la

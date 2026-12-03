@@ -14,7 +14,7 @@ import { empresasConocidas, sombreroDeEmpresas } from "../lib/empresas.js";
  * Tareas: el panorama completo. Una columna por sombrero (en tu orden de prioridad), con las sueltas arriba, luego
  * cada empresa y cada proyecto (plegables, con su avance). Se añade arriba de cada columna («#llamadas» la etiqueta);
  * se arrastra para ordenar (el orden lo pones tú) o a otra columna para cambiar de sombrero; con el teclado,
- * Alt + ↑ / ↓. Las etiquetas (las tuyas y las empresas) filtran; los pasos de una tarea se marcan sin abrirla; el lápiz
+ * Alt + ↑ / ↓. Las etiquetas (las tuyas y las empresas) filtran; las subtareas de una tarea se marcan sin abrirla; el lápiz
  * de cada columna edita el sombrero. En el teléfono, una columna a la vez.
  */
 export default function Tareas({ estado, hoy, cambiar, onHecha, onAbrir, onEnfoque, avisar }) {
@@ -310,7 +310,7 @@ function Columna({ col, refCol, visto, hoy, estado, sombreros, filtro, etiqueta,
 }
 
 /**
- * Debajo del título de una tarea, sin abrirla: sus etiquetas (tocarlas filtra) y sus pasos («2/4 pasos»), que se
+ * Debajo del título de una tarea, sin abrirla: sus etiquetas (tocarlas filtra) y sus subtareas («2/4 subtareas»), que se
  * despliegan para marcarlos, quitarlos o añadir otro.
  */
 function Detalle({ accion, etiqueta, onEtiqueta, onCambiar }) {
@@ -325,7 +325,7 @@ function Detalle({ accion, etiqueta, onEtiqueta, onCambiar }) {
       ))}
       {pasos.length > 0 && (
         <button type="button" className={`pasos-cuenta${hechos === pasos.length ? " completos" : ""}`} aria-expanded={abierto} aria-controls={`${id}-p`} onClick={() => setAbierto(!abierto)}>
-          <Icon name="check" size={11} strokeWidth={3} /> {hechos}/{pasos.length} pasos
+          <Icon name="check" size={11} strokeWidth={3} /> {hechos}/{pasos.length} {pasos.length === 1 ? "subtarea" : "subtareas"}
         </button>
       )}
       {abierto && (

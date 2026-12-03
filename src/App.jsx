@@ -170,12 +170,12 @@ export default function App() {
     return setEditando({ tipo, obj });
   };
 
-  /** «Convertir en proyecto»: la tarea con pasos pasa a ser un proyecto y cada paso, una tarea suya. */
+  /** «Convertir en proyecto»: la tarea con subtareas pasa a ser un proyecto y cada subtarea, una tarea suya. */
   const convertirEnProyecto = (a) => {
     const { proyecto, acciones } = aProyecto(a, hoy);
     cambiar((e) => ({ ...e, proyectos: [...e.proyectos, proyecto], acciones: [...e.acciones.filter((x) => x.id !== a.id), ...acciones] }));
     setEditando(null);
-    avisar(`«${proyecto.nombre}» ahora es un proyecto con ${acciones.length} ${acciones.length === 1 ? "paso" : "pasos"}.`);
+    avisar(`«${proyecto.nombre}» ahora es un proyecto con ${acciones.length} ${acciones.length === 1 ? "tarea" : "tareas"}.`);
   };
 
   /** Qué es un evento de Google para la agenda (reunión, rutina, especial): vale para toda su serie. */
