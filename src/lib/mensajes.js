@@ -160,7 +160,7 @@ export const titularDelDia = (dia, nombre) => `${variante(SALUDOS, `${dia}|salud
 export function textoDeRodadas({ movidas = [], aDecidir = [], sinSitio = [] }, dia) {
   const partes = [];
   if (movidas.length) {
-    const lineas = movidas.slice(0, MAX_EN_CIERRE).map((m) => `• ${m.despues.titulo} → ${textoFecha(m.dia, dia)}, ${m.bloque.titulo.trim()} (${textoHora(m.bloque.inicio)})`);
+    const lineas = movidas.slice(0, MAX_EN_CIERRE).map((m) => `• ${m.despues.titulo} → ${textoFecha(m.dia, dia)}${m.bloque ? `, ${m.bloque.titulo.trim()} (${textoHora(m.bloque.inicio)})` : ""}`);
     const resto = movidas.length - MAX_EN_CIERRE;
     partes.push(["Lo que quedó de tus bloques pasa al siguiente:", ...lineas, ...(resto > 0 ? [`… y ${resto} más`] : [])].join("\n"));
   }

@@ -10,7 +10,7 @@
 // ============================================================
 
 import { minutos, aHora, diaSemana, lunesDe, sumarDias, sumarMeses } from "./fechas.js";
-import { esTodoElDia } from "./agenda.js";
+import { esTodoElDia, tituloConQuien } from "./agenda.js";
 
 export const DIA_BASE = Object.freeze({ despierta: "06:00", duerme: "22:00" });
 /** Un hueco más corto que esto no se ofrece. */
@@ -47,7 +47,7 @@ export function piezasDelDia({ bloques = [], recordatorios = [], tareas = [], ev
     else delDia.push(p);
   }
   for (const e of eventos) {
-    const p = { tipo: "evento", clave: `e:${e.fuente ?? "agenda"}:${e.id}`, titulo: e.titulo, sombrero: e.sombrero, color: e.color, obj: e, rutina: esRutinario(e), especial: e.clase === "especial" };
+    const p = { tipo: "evento", clave: `e:${e.fuente ?? "agenda"}:${e.id}`, titulo: tituloConQuien(e), sombrero: e.sombrero, color: e.color, obj: e, rutina: esRutinario(e), especial: e.clase === "especial" };
     if (e.inicio && !e.todoElDia && !esTodoElDia(e)) {
       conHora.push({ ...p, inicio: e.inicio, fin: e.fin && e.fin > e.inicio ? e.fin : fin(e.inicio, 30) });
       // Un especial con hora sale ARRIBA del día y también en su hora: sólo en su hora pasaría por rutina.
@@ -67,7 +67,9 @@ export function piezasDelDia({ bloques = [], recordatorios = [], tareas = [], ev
  * nunca es rutina. Los compromisos fijos de la semana tipo son rutina por definición (su propio tipo de pieza).
  */
 export function esRutinario(e) {
-  if (!e || e.clase === "especial") return false;
+  // Gris es sólo la rutina que te sabes de memoria: lo que se repite y es sólo tuyo. Una reunión que se repite (con
+  // otras personas) va en color, con su aviso: cada vez es distinta.
+  if (!e || e.clase === "especial" || e.clase === "reunion" || e.conPersonas) return false;
   if (e.fuente === "google") return Boolean(e.serie);
   return /FREQ=(WEEKLY|DAILY)/.test(e.repite?.regla ?? "");
 }

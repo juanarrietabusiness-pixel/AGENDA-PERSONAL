@@ -26,7 +26,7 @@ import { sombreroPorTitulo } from "../../src/lib/semana.js";
 import { sombrerosDe } from "../../src/lib/sombreros.js";
 import { ocurrencias, leerRegla } from "../../src/lib/recurrencia.js";
 import { sumarDias, diaSemana } from "../../src/lib/fechas.js";
-import { buscarEmpresa, tituloParaGoogle } from "../../src/lib/empresas.js";
+import { buscarEmpresa, tituloParaGoogle, leerMarcaHoy } from "../../src/lib/empresas.js";
 
 /** Lo que Kairos escribe al final de la descripción de lo que crea en Google. */
 export const SUFIJO = "— Agenda personal";
@@ -280,7 +280,8 @@ export function tareaDeGoogle(k, t, hoy, empresas = [], sombreroEmpresas = null)
   const due = t.due ? String(t.due).slice(0, 10) : null;
   const hecha = t.status === "completed";
   const fecha = k.limite ? { limite: due } : { cuando: due };
-  const { titulo, cliente } = buscarEmpresa(String(t.title ?? k.titulo).trim(), k.cliente ? [k.cliente, ...empresas] : empresas);
+  const marca = leerMarcaHoy(String(t.title ?? k.titulo).trim());
+  const { titulo, cliente } = buscarEmpresa(marca.titulo, k.cliente ? [k.cliente, ...empresas] : empresas);
   return {
     ...k,
     titulo: titulo.slice(0, 300) || k.titulo,
@@ -288,7 +289,10 @@ export function tareaDeGoogle(k, t, hoy, empresas = [], sombreroEmpresas = null)
     ...(cliente && cliente !== k.cliente && sombreroEmpresas && !k.proyectoId ? { sombrero: sombreroEmpresas } : {}),
     notas: sinHoraEnNotas(t.notes),
     ...fecha,
-    ...(hecha && k.estado !== "hecha" ? { estado: "hecha", hechaEl: hoy, enfoque: null } : {}),
+    // «#hoy» escrito allá: una de tus 3 de hoy.
+    ...(marca.hoy && !hecha ? { enfoque: hoy, cuando: hoy, noHoy: null } : {}),
+    // Hecha allá: como aquí, la ★ se queda (lo hecho de tus 3 sigue a la vista ese día).
+    ...(hecha && k.estado !== "hecha" ? { estado: "hecha", hechaEl: hoy } : {}),
     ...(!hecha && k.estado === "hecha" ? { estado: "abierta", hechaEl: null } : {}),
   };
 }

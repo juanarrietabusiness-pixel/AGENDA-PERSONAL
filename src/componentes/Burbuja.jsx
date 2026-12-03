@@ -1,10 +1,18 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import Icon from "./Icon.jsx";
 import { useDialogo } from "../hooks/useDialogo.js";
 import { crearDictado, unirDictado } from "../lib/dictado.js";
 import * as api from "../lib/api.js";
 
-const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
+// En la app INSTALADA en el iPhone (pantalla de inicio), iOS no recuerda el permiso del micrófono: lo pide cada vez
+// (WebKit, error 215884). Ahí se dicta con el micrófono del teclado de Apple, que no pide nada: tocar la burbuja abre
+// el chat con el teclado ya abierto. En Safari y en la computadora, el dictado de siempre.
+const IOS_INSTALADA =
+  typeof window !== "undefined" &&
+  (/iP(hone|ad|od)/.test(navigator.userAgent ?? "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) &&
+  (navigator.standalone === true || Boolean(window.matchMedia?.("(display-mode: standalone)").matches));
+const SR = typeof window === "undefined" || IOS_INSTALADA ? null : window.SpeechRecognition || window.webkitSpeechRecognition || null;
 const CANAL = { telegram: "Telegram", voz: "Voz", app: "", claude: "Claude" };
 const SUGERENCIAS = ["¿Qué tengo mañana?", "¿Qué puedo delegar esta semana?", "Acuérdame el viernes llamar a…", "¿Qué me aconsejas para hoy?"];
 
@@ -45,6 +53,12 @@ export default function Burbuja({ estado, servidor, recargar, avisar, abierta, s
   const abrir = () => {
     setNuevas(0);
     setAbierta(true);
+  };
+  // iOS sólo abre el teclado si el foco llega DENTRO del toque: el chat se pinta ya (flushSync) y se enfoca la caja.
+  const abrirConTeclado = () => {
+    setNuevas(0);
+    flushSync(() => setAbierta(true));
+    entrada.current?.focus();
   };
 
   useEffect(() => {
@@ -177,9 +191,9 @@ export default function Burbuja({ estado, servidor, recargar, avisar, abierta, s
   return (
     <>
       {!abierta && !SR && (
-        <button type="button" className="burbuja-boton" onClick={abrir} aria-label={`Abrir el asistente${nuevas ? `: ${nuevas} respuesta${nuevas === 1 ? "" : "s"} nueva${nuevas === 1 ? "" : "s"}` : ""}`}>
-          <Icon name="messageCircle" size={24} />
-          <span className="burbuja-etiqueta">Asistente</span>
+        <button type="button" className={`burbuja-boton${IOS_INSTALADA ? " mic" : ""}`} onClick={IOS_INSTALADA ? abrirConTeclado : abrir} aria-label={`${IOS_INSTALADA ? "Hablarle al asistente (con el micrófono del teclado)" : "Abrir el asistente"}${nuevas ? `: ${nuevas} respuesta${nuevas === 1 ? "" : "s"} nueva${nuevas === 1 ? "" : "s"}` : ""}`}>
+          <Icon name={IOS_INSTALADA ? "mic" : "messageCircle"} size={IOS_INSTALADA ? 26 : 24} />
+          {!IOS_INSTALADA && <span className="burbuja-etiqueta">Asistente</span>}
           {(nuevas > 0 || pendientes.length > 0) && <span className="burbuja-insignia" aria-hidden="true">{pendientes.length ? "…" : nuevas}</span>}
         </button>
       )}
@@ -287,6 +301,9 @@ export default function Burbuja({ estado, servidor, recargar, avisar, abierta, s
             </div>
 
             {error && <p role="alert" className="aviso rojo" style={{ margin: "0 var(--sp-3)" }}>{error}</p>}
+            {IOS_INSTALADA && !texto && (
+              <p className="nota pista-teclado"><Icon name="mic" size={14} /> Para dictar, toca el micrófono de tu teclado: no pide permiso.</p>
+            )}
             <form className="panel-asistente-entrada" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
               <label className="solo-lector" htmlFor={`${id}-texto`}>Lo que le dices al asistente</label>
               <div className="caja-texto">
@@ -296,7 +313,7 @@ export default function Burbuja({ estado, servidor, recargar, avisar, abierta, s
                   className="campo"
                   rows={2}
                   value={texto}
-                  placeholder={escuchando ? "Te escucho…" : "Escribe o dicta…"}
+                  placeholder={escuchando ? "Te escucho…" : IOS_INSTALADA ? "Dicta con el micrófono del teclado, o escribe…" : "Escribe o dicta…"}
                   onChange={(e) => setTexto(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {

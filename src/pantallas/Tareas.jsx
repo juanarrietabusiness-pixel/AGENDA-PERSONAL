@@ -71,14 +71,15 @@ export default function Tareas({ estado, hoy, cambiar, onHecha, onAbrir, onEnfoq
 
   const anadir = (col, texto) => {
     // «#Feria del Lente» o «#dcasa»: va a esa empresa, en Trabajo, aunque se escriba en otra columna.
-    const { titulo, etiquetas: suyas, cliente } = leerEtiquetas(texto, empresasConocidas(estado.empresas ?? [], estado.acciones));
+    const { titulo, etiquetas: suyas, cliente, hoy: deHoy } = leerEtiquetas(texto, empresasConocidas(estado.empresas ?? [], estado.acciones));
     if (!titulo) return false;
     const sombrero = cliente ? (sombreroDeEmpresas(sombreros) ?? col.id) : col.id;
     const lista = filtro === "algun" ? "algun-dia" : "siguientes";
-    const cuando = filtro === "hoy" ? hoy : null;
+    // «#hoy»: una de tus 3 de hoy (★).
+    const cuando = filtro === "hoy" || deHoy ? hoy : null;
     // Con una etiqueta tuya filtrada, la nueva la lleva (si no, desaparecería al añadirla).
     const propia = etiquetaVista && etiquetas.some((t) => t.nombre === etiquetaVista && t.tipo === "propia") ? [etiquetaVista] : [];
-    cambiar((e) => ({ ...e, acciones: [nuevaAccion({ titulo, sombrero, cliente, lista, cuando, etiquetas: [...suyas, ...propia], origen: "app" }, hoy), ...e.acciones] }));
+    cambiar((e) => ({ ...e, acciones: [nuevaAccion({ titulo, sombrero, cliente, lista, cuando, etiquetas: [...suyas, ...propia], origen: "app", ...(deHoy ? { enfoque: hoy } : {}) }, hoy), ...e.acciones] }));
     if (cliente) avisar(`«${titulo}» va en ${cliente}${sombrero !== col.id ? `, en ${sombreros.find((x) => x.id === sombrero)?.nombre ?? "Trabajo"}` : ""}.`);
     return true;
   };

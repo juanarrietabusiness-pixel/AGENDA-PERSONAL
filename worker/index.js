@@ -228,7 +228,9 @@ async function api(req, env, ctx) {
       if (a !== "persona" && String(obj.id) !== b) return error("El id no coincide con la dirección.");
       // El enlace con Google y con Juancito Ads lo lleva el servidor: la pantalla puede traer una copia de antes (sin él,
       // o con el de antes de «Copiar todo»). Sin esto se perdía, la siguiente lectura creaba otra y no se subían los cambios.
-      if (anterior?.google?.id && obj.google?.id !== anterior.google.id) obj.google = anterior.google;
+      // Y el enlace entero (en qué lista está, de cuál vino): el servidor mueve las tareas a la lista «Hoy» y de vuelta, y
+      // una copia de antes en la pantalla lo devolvería a la lista vieja.
+      if (anterior?.google?.id) obj.google = anterior.google;
       if (anterior?.juancito?.id && obj.juancito?.id !== anterior.juancito.id) obj.juancito = anterior.juancito;
       try {
         await almacen.guardarElemento(a, obj);
@@ -446,7 +448,7 @@ async function api(req, env, ctx) {
           if (q.listas && typeof q.listas === "object" && !Array.isArray(q.listas)) {
             const listas = c.datos.listasTareas ?? [];
             const todo = { ...(ajustes.listas ?? {}), ...q.listas };
-            ajustes.listas = Object.fromEntries(Object.entries(todo).filter(([l, v]) => listas.some((x) => x.id === l) && (v === "no" || ids.includes(v))));
+            ajustes.listas = Object.fromEntries(Object.entries(todo).filter(([l, v]) => listas.some((x) => x.id === l) && (v === "no" || v === "hoy" || ids.includes(v))));
           }
           await almacen.guardarConexion(servicio, { ...c.datos, ajustes }, { error: c.error ?? null });
           // Lo que se ve cambió: se vuelve a leer en la siguiente lectura.

@@ -247,6 +247,17 @@ button { cursor: pointer; }
 .sombrero-cabeza h2 { margin: 0; font-size: var(--fs-md); }
 .sombrero-cabeza p { margin: 0; color: var(--texto-3); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nota-fuente { margin: var(--sp-3) 0 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--fs-xs); color: var(--texto-2); }
+/* El editor: la empresa y las etiquetas como chips con ×, «Esta vez» de lo que se repite, «+ Añadir pasos». */
+.chips-quitar { list-style: none; display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: var(--sp-2) 0 0; padding: 0; }
+.chips-quitar li { display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px var(--sp-2); border-radius: var(--radius-pill, 999px); background: var(--surface-2); font-size: var(--fs-xs); color: var(--texto-2); }
+.chips-quitar li > span { display: inline-flex; align-items: center; gap: 4px; }
+.chips-quitar button { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: none; color: var(--texto-3); cursor: pointer; }
+.chips-quitar button:hover, .chips-quitar button:focus-visible { background: var(--surface-3, var(--surface)); color: var(--texto); }
+.esta-vez { margin: var(--sp-4) 0 0; padding: var(--sp-2) var(--sp-3) var(--sp-3); border: 1px solid var(--borde, var(--surface-2)); border-radius: var(--radius-sm); }
+.esta-vez legend { padding: 0 var(--sp-1); font-size: var(--fs-sm); font-weight: 600; }
+.esta-vez .casilla { margin-top: var(--sp-1); }
+.anadir-pasos { display: inline-block; margin-top: var(--sp-3); min-height: var(--tap-sm); }
+.pista-teclado { display: flex; align-items: center; gap: var(--sp-1); margin: 0 var(--sp-3) var(--sp-1); color: var(--texto-2); }
 .proyecto { padding: var(--sp-2) 0; border-top: 1px solid var(--borde); }
 .proyecto:first-child { border-top: 0; }
 .proyecto-nombre { display: flex; justify-content: space-between; gap: var(--sp-2); font-weight: 600; font-size: var(--fs-sm); }

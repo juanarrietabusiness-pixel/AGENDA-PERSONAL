@@ -109,7 +109,7 @@ export function useAlmacen(hoy) {
       const antes = ref.current;
       if (!antes) return;
       // Lo escrito con # (una empresa, una etiqueta) va a su sitio, venga de la pantalla que venga.
-      const despues = conHashtags(fn(antes), antes);
+      const despues = conHashtags(fn(antes), antes, { hoy });
       poner(despues);
       if (modo !== "servidor") return;
       const ops = api.cambiosEntre(antes, despues);
@@ -120,7 +120,7 @@ export function useAlmacen(hoy) {
         if (fallos.length) setFallo(`No se guardó todo: ${fallos[0]}`);
       });
     },
-    [modo],
+    [modo, hoy],
   );
 
   // Lo que entra por Telegram, Claude, Juancito Ads o Google aparece sin recargar: cada minuto, si se está mirando.

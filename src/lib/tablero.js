@@ -9,8 +9,8 @@
 
 import { ordenarPor } from "./agenda.js";
 import { lunesDe, sumarDias } from "./fechas.js";
-import { limpiarEtiquetas } from "./metodo.js";
-import { buscarEmpresa, conSuEmpresa, empresasConocidas } from "./empresas.js";
+import { limpiarEtiquetas, nuevaAccion, nuevoId } from "./metodo.js";
+import { buscarEmpresa, conSuEmpresa, empresasConocidas, leerMarcaHoy } from "./empresas.js";
 import { sombrerosDe } from "./sombreros.js";
 
 export const FILTROS = Object.freeze({
@@ -141,10 +141,11 @@ const ETIQUETA = /#(?=[\p{N}_-]*\p{L})[\p{L}\p{N}_-]+/gu;
  * Con `empresas`, primero se busca la de un #Empresa («Revisar copys #Feria del Lente» → cliente «Feria del Lente»).
  */
 export function leerEtiquetas(texto, empresas = []) {
-  const { titulo: resto, cliente } = buscarEmpresa(texto, empresas);
+  const marca = leerMarcaHoy(texto);
+  const { titulo: resto, cliente } = buscarEmpresa(marca.titulo, empresas);
   const etiquetas = [...resto.matchAll(ETIQUETA)].map((m) => m[0].slice(1));
   const titulo = resto.replace(ETIQUETA, "").replace(/\s+([,.;:!?])/g, "$1").replace(/\s{2,}/g, " ").trim();
-  return { titulo, etiquetas: limpiarEtiquetas(etiquetas), cliente };
+  return { titulo, etiquetas: limpiarEtiquetas(etiquetas), cliente, ...(marca.hoy ? { hoy: true } : {}) };
 }
 
 /**
@@ -152,7 +153,7 @@ export function leerEtiquetas(texto, empresas = []) {
  * título. Lo aplica la pantalla en cada cambio, así vale igual en Tareas, Hoy, Plan, crear o editar. Lo que ya estaba
  * (un título de Google con #) no se toca mientras no cambie.
  */
-export function conHashtags(despues, antes) {
+export function conHashtags(despues, antes, { hoy = null } = {}) {
   const lista = despues?.acciones;
   if (!Array.isArray(lista) || !lista.some((a) => String(a?.titulo ?? "").includes("#"))) return despues;
   const previas = new Map((antes?.acciones ?? []).map((a) => [a.id, a.titulo]));
@@ -161,8 +162,10 @@ export function conHashtags(despues, antes) {
   const acciones = lista.map((a) => {
     if (!String(a?.titulo ?? "").includes("#") || previas.get(a.id) === a.titulo) return a;
     let b = conSuEmpresa(a, ctx);
-    const { titulo, etiquetas } = leerEtiquetas(b.titulo);
-    if (etiquetas.length && titulo) b = { ...b, titulo, etiquetas: limpiarEtiquetas([...(b.etiquetas ?? []), ...etiquetas]) };
+    const { titulo, etiquetas, hoy: deHoy } = leerEtiquetas(b.titulo);
+    if ((etiquetas.length || deHoy) && titulo) b = { ...b, titulo, etiquetas: limpiarEtiquetas([...(b.etiquetas ?? []), ...etiquetas]) };
+    // «#hoy»: una de tus 3 de hoy.
+    if (deHoy && titulo && hoy && b.estado === "abierta") b = { ...b, enfoque: hoy, cuando: hoy, noHoy: null };
     if (b !== a) cambio = true;
     return b;
   });
@@ -194,3 +197,45 @@ export const agregarPaso = (a, texto) => {
 export const alternarPaso = (a, id) => ({ ...a, pasos: (a.pasos ?? []).map((p) => (p.id === id ? { ...p, hecho: !p.hecho } : p)) });
 /** Quitar un paso. */
 export const quitarPaso = (a, id) => ({ ...a, pasos: (a.pasos ?? []).filter((p) => p.id !== id) });
+
+/**
+ * «Convertir en proyecto»: una tarea con pasos pasa a ser un PROYECTO con su nombre y su sombrero, y cada paso, una
+ * tarea del proyecto (los hechos, hechos; así su avance cuenta). El primer paso abierto hereda el día, la hora, la ★ y
+ * el bloque de la tarea, que deja de existir. Devuelve { proyecto, acciones }.
+ */
+export function aProyecto(a, hoy) {
+  const proyecto = {
+    id: nuevoId("p"),
+    nombre: String(a.titulo ?? "").trim() || "Proyecto",
+    sombrero: a.sombrero ?? null,
+    tipo: "proyecto",
+    limite: a.limite ?? null,
+    estado: "activo",
+    prioridad: a.importante ? "alta" : "media",
+    ...(a.notas ? { notas: a.notas } : {}),
+  };
+  let heredo = false;
+  const acciones = (a.pasos ?? []).map((p, i) => {
+    const primero = !p.hecho && !heredo;
+    if (primero) heredo = true;
+    const t = nuevaAccion({
+      titulo: p.texto,
+      sombrero: a.sombrero,
+      proyectoId: proyecto.id,
+      lista: "siguientes",
+      estado: p.hecho ? "hecha" : "abierta",
+      importante: a.importante,
+      ...(primero ? { cuando: a.cuando, hora: a.hora, bloque: a.bloque, enfoque: a.enfoque } : {}),
+    }, hoy);
+    return {
+      ...t,
+      origen: "app",
+      orden: (i + 1) * 10,
+      ...(p.hecho ? { hechaEl: hoy } : {}),
+      ...(a.cliente ? { cliente: a.cliente } : {}),
+      ...(a.etiquetas?.length ? { etiquetas: a.etiquetas } : {}),
+      ...(primero && a.planDia ? { planDia: a.planDia } : {}),
+    };
+  });
+  return { proyecto, acciones };
+}

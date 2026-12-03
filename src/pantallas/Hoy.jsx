@@ -10,7 +10,8 @@ import { textoCorto, textoLargo, sumarDias, rangoCorto, horaCorta, minutos, aHor
 import { sombrerosDe, estiloDe } from "../lib/sombreros.js";
 import { variante } from "../lib/mensajes.js";
 import { nuevaAccion } from "../lib/metodo.js";
-import { ahoraYDespues, tareasDelBloque, carga, semanaDelDia, seriesTraidas, claseDeRitmo, textoHoras, ordenarEnElDia } from "../lib/semana.js";
+import { ahoraYDespues, tareasDelBloque, carga, semanaDelDia, seriesTraidas, claseDeRitmo, textoHoras, ordenarEnElDia, tiempoOcupado } from "../lib/semana.js";
+import { eventosDelDia } from "../lib/hoy.js";
 import { ORDENES, rango, mover, tituloDe, accionesDelPeriodo, sinFecha, ordenarPor, enfoqueDelDia, TRES, eventosPorAgendar, marcasDeDias } from "../lib/agenda.js";
 import { agendaDelDia, indiceAhora, gruposDeTareas, avanceDelBloque } from "../lib/vistaHoy.js";
 
@@ -98,12 +99,15 @@ export default function Hoy({ estado, hoy, hora, onHecha, onAbrir, onDecidir, on
   const tresHechas = enfoque.tres.length - tresAbiertas.length;
   const bloquesHoy = semanaDelDia(ritmo, hoy).bloques;
   const { ahora, despues } = ahoraYDespues(ritmo, hoy, ahoraH);
+  // Las reuniones y citas de un día le quitan tiempo a su bloque: caben menos tareas.
+  const ocupadoEl = (d) => tiempoOcupado([...eventosDelDia(eventos, d), ...externosVis.filter((x) => x.tipo === "evento" && x.dia === d)]);
+  const ocupadoHoy = useMemo(() => ocupadoEl(hoy), [eventos, externos, hoy]); // eslint-disable-line react-hooks/exhaustive-deps
   const tareasAhora = useMemo(
-    () => (ahora ? tareasDelBloque(ordenarPor(acciones, "prioridad", ctx), ahora, hoy, { todos: bloquesHoy, ritmo, hoy, proyectos, sombreros }) : []),
+    () => (ahora ? tareasDelBloque(ordenarPor(acciones, "prioridad", ctx), ahora, hoy, { todos: bloquesHoy, ritmo, hoy, proyectos, sombreros, ocupado: ocupadoHoy }) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [acciones, ahora?.id, ahora?.inicio, hoy, ritmo, proyectos, ajustes],
+    [acciones, ahora?.id, ahora?.inicio, hoy, ritmo, proyectos, ajustes, ocupadoHoy],
   );
-  const cargaAhora = ahora ? carga(tareasAhora, ahora) : null;
+  const cargaAhora = ahora ? carga(tareasAhora, ahora, ocupadoHoy) : null;
   const empresasHoy = estado.empresasDeHoy ?? [];
   const hayBloques = ritmo.some((e) => claseDeRitmo(e) === "bloque");
 
@@ -116,14 +120,14 @@ export default function Hoy({ estado, hoy, hora, onHecha, onAbrir, onDecidir, on
     const tareas = ordenarPor(t.abiertas.filter(deFiltro), orden, ctx).sort((a, b) => enPlan(a) - enPlan(b));
     return {
       tareas,
-      grupos: gruposDeTareas(tareas, ritmo, dia, { hoy, fuera: fueraDeLaLista, proyectos, sombreros }),
+      grupos: gruposDeTareas(tareas, ritmo, dia, { hoy, fuera: fueraDeLaLista, proyectos, sombreros, ocupado: dia === hoy ? ocupadoHoy : ocupadoEl(dia) }),
       hechas: t.hechas.filter(deFiltro),
       libres: ordenarPor(sinFecha(acciones).filter((a) => deFiltro(a) && !fueraDeLaLista.has(a.id)), orden, ctx),
       agenda: agendaDelDia({ dia, hoy, hora: ahoraH, ritmo, eventos, externos: externosVis, acciones, ajustes }),
       porAgendar: eventosPorAgendar(eventos).filter(deFiltro),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [acciones, eventos, externos, dia, orden, filtro, hoy, ahoraH, proyectos, ajustes, ritmo, fueraDeLaLista]);
+  }, [acciones, eventos, externos, dia, orden, filtro, hoy, ahoraH, proyectos, ajustes, ritmo, fueraDeLaLista, ocupadoHoy]);
   const enLista = datos.grupos.reduce((n, g) => n + g.tareas.length, 0);
   const deAgenda = datos.agenda.linea.length + datos.agenda.sinHora.length + datos.agenda.especiales.length;
   const cuenta = { tareas: enLista, agenda: deAgenda };
@@ -372,12 +376,12 @@ export default function Hoy({ estado, hoy, hora, onHecha, onAbrir, onDecidir, on
   const ag = datos.agenda;
   // Lo que viene después del día que miras (como en el panel de Plan): lo especial, lo que no se repite y los recordatorios.
   const viene = useMemo(() => marcasDeDias(estado, sumarDias(dia, 1), sumarDias(hoy, 45), { recordatorios: true }), [estado, dia, hoy]);
-  const abrirMarca = (m) => (m.de === "accion" ? onAbrir("accion", acciones.find((a) => a.id === m.obj.id) ?? m.obj) : m.de === "google" ? onAbrir("google", m.obj) : onAbrir("evento", eventos.find((e) => e.id === m.obj.id) ?? m.obj));
+  const abrirMarca = (m) => (m.de === "accion" ? onAbrir("accion", acciones.find((a) => a.id === m.obj.id) ?? m.obj) : m.de === "google" ? onAbrir("google", m.obj) : onAbrir("evento", m.obj));
   const iAhora = indiceAhora(ag.linea, { dia, hoy, hora: ahoraH });
   const abrirItem = (x) => {
     if (x.fuente === "google") return onAbrir("google", x.obj);
     if (x.tipo === "recordatorio") return onAbrir("accion", x.obj);
-    if (x.tipo === "reunion" || x.tipo === "evento") return onAbrir("evento", eventos.find((e) => e.id === x.obj.id) ?? x.obj);
+    if (x.tipo === "reunion" || x.tipo === "evento") return onAbrir("evento", x.obj);
     window.location.hash = "plan";
     return undefined;
   };

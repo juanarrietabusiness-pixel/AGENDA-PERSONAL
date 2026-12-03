@@ -30,8 +30,8 @@ import { planDeAvisos, avisosDelDia, horaDelCierre, preguntasDeHoy, preguntada }
 import { resumenDeLaManana, cierreDelDia, textoDeAviso, preguntaCompletaste, bloqueVersiculo, textoDeRodadas } from "../../src/lib/mensajes.js";
 import { elegirVersiculo } from "../../src/lib/versiculos.js";
 import { seguimientoDe, diasParaBorrar } from "../../src/lib/ajustes.js";
-import { reunionesDelPeriodo, enfoqueDelDia, ordenarPor } from "../../src/lib/agenda.js";
-import { semanaDelDia, tareasDelBloque, avisa, rodarPendientes } from "../../src/lib/semana.js";
+import { reunionesDelPeriodo, enfoqueDelDia, ordenarPor, tituloConQuien } from "../../src/lib/agenda.js";
+import { semanaDelDia, tareasDelBloque, avisa, rodarPendientes, pasarEstrellas } from "../../src/lib/semana.js";
 import { reflejar } from "./reflejar.js";
 import { sombrerosDe } from "../../src/lib/sombreros.js";
 import { RITMO_BASE } from "../../src/lib/ritmo.js";
@@ -102,7 +102,7 @@ export function queToca({ estado, ahora, hoy, rodadas = null }) {
     const reuniones = reunionesDelPeriodo(estado.eventos ?? [], (estado.externos ?? []).filter((x) => !traidas.has(x.serie)), { desde: hoy, hasta: hoy }, aj);
     const texto = [
       resumenDeLaManana({ nombre, plan, versiculo }),
-      ...(reuniones.length ? [["Reuniones y citas de hoy:", ...reuniones.map((e) => `• ${e.horaPorDefinir ? "(hora por definir)" : e.inicio === "00:00" && e.fin === "23:59" ? "(todo el día)" : textoHora(e.inicio)} ${e.titulo}`)].join("\n")] : []),
+      ...(reuniones.length ? [["Reuniones y citas de hoy:", ...reuniones.map((e) => `• ${e.horaPorDefinir ? "(hora por definir)" : e.inicio === "00:00" && e.fin === "23:59" ? "(todo el día)" : textoHora(e.inicio)} ${tituloConQuien(e)}`)].join("\n")] : []),
       ...(extra.length ? [["Para tener presente:", ...extra].join("\n")] : []),
       ...(aj.preparado === hoy ? [] : [`¿No lo preparaste anoche? Escoge tus 3 y el orden de lo demás:\n${APP}/#preparar`]),
       ...(vienen.length ? [["Pasaron solas a tus bloques de hoy:", ...vienen.map((a) => `• ${a.titulo}${a.pasadas > 1 ? ` (${a.pasadas}.ª vez)` : ""}`)].join("\n")] : []),
@@ -130,7 +130,7 @@ export function queToca({ estado, ahora, hoy, rodadas = null }) {
       // Se avisa antes de una reunión y de un evento especial con hora (que no se te pase).
       if ((e.clase !== "reunion" && e.clase !== "especial") || e.protegido || e.horaPorDefinir || !e.inicio || (e.inicio === "00:00" && e.fin === "23:59")) continue;
       const antes = aHora(Math.max(0, minutos(e.inicio) - 30));
-      if (enVentana(ahora, antes, VENTANA.reunion)) out.push({ clave: `reunion:${e.id}:${hoy}`, texto: `En media hora: ${e.titulo} (${textoHora(e.inicio)}).${e.notas ? `\n${e.notas}` : ""}` });
+      if (enVentana(ahora, antes, VENTANA.reunion)) out.push({ clave: `reunion:${e.id}:${hoy}`, texto: `En media hora: ${tituloConQuien(e)} (${textoHora(e.inicio)}).${e.notas ? `\n${e.notas}` : ""}` });
     }
   }
 
@@ -217,6 +217,19 @@ export async function vuelta(env, momento = new Date()) {
     // Lo de fuera primero, para que el resumen ya sepa lo que se marcó allá.
     await juancito.sincronizar(env, almacen, { hoy }).catch(() => null);
     await google.sincronizar(env, almacen, { hoy }).catch(() => null);
+    // Al empezar el día: la ★ que no se hizo ayer sigue hoy, con su estrella («Viene de ayer»).
+    if (ahora >= "00:05" && (await almacen.reclamarAviso(`estrellas:${hoy}`).catch(() => false))) {
+      try {
+        const pasan = pasarEstrellas(estado.acciones ?? [], hoy);
+        if (pasan.length) {
+          await almacen.lote(pasan.map((m) => almacen.sentenciaElemento("accion", m.despues)));
+          await reflejar(env, almacen, pasan.map((m) => ({ tipo: "accion", antes: m.antes, despues: m.despues })), { hoy, ajustes: estado.ajustes }).catch(() => null);
+          estado = await almacen.estado();
+        }
+      } catch (e) {
+        resultado.errores.push(e.message);
+      }
+    }
     // Una vez al día, de madrugada: lo viejo se borra (los avisos ya mandados y lo hecho hace más de N días).
     if (ahora >= "03:00" && (await almacen.reclamarAviso(`purga:${hoy}`).catch(() => false))) {
       await almacen.purgarAvisos().catch(() => null);

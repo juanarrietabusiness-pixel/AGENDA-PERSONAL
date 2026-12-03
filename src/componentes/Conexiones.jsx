@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import Icon from "./Icon.jsx";
 import * as api from "../lib/api.js";
 import { estiloDe, nombreDe, sombreroDeLista } from "../lib/sombreros.js";
+import { esListaHoy } from "../lib/listaHoy.js";
 
 const cuando = (iso) => (iso ? new Date(iso).toLocaleString("es-PA", { dateStyle: "short", timeStyle: "short", timeZone: "America/Panama" }) : "nunca");
 
@@ -331,16 +332,21 @@ function CuentaGoogle({ c, sombreros, guardar, alternar, recargar }) {
 
       {(c.listasTareas ?? []).length > 0 && (
         <div className="fila-ajuste" style={{ gridTemplateColumns: "1fr" }}>
-          <span style={{ fontSize: "var(--fs-sm)" }}><strong>Qué sombrero es cada lista de Google Tasks</strong> (lo que escribas en una lista entra en ese sombrero, y al revés)</span>
+          <span style={{ fontSize: "var(--fs-sm)" }}>
+            <strong>Qué sombrero es cada lista de Google Tasks</strong> (lo que escribas en una lista entra en ese sombrero, y al revés).
+            La lista <strong>«Hoy»</strong> son tus 3 de hoy: mueve una tarea allá y queda con ★ aquí; dale ★ aquí y se mueve allá.
+          </span>
           <div className="destinos">
             {c.listasTareas.map((l) => {
               const fijado = c.ajustes?.listas?.[l.id] ?? "";
               const auto = sombreroDeLista(l, sombreros, {});
+              const hoyPorNombre = esListaHoy(l, {});
               return (
-                <label key={l.id} className="destino" style={estiloDe(fijado && fijado !== "no" ? fijado : auto, sombreros)}>
+                <label key={l.id} className="destino" style={estiloDe(fijado && fijado !== "no" && fijado !== "hoy" ? fijado : auto, sombreros)}>
                   <span><span className="punto" /> {l.nombre || "Mis tareas"}</span>
                   <select className="campo" value={fijado} onChange={(e) => guardar(c, { listas: { [l.id]: e.target.value } }, "Listo: la vuelvo a leer.")}>
-                    <option value="">{auto ? `Por el nombre: ${nombreDe(auto, sombreros)}` : "Sin sombrero (lo pone la IA)"}</option>
+                    <option value="">{hoyPorNombre ? "Por el nombre: tus 3 de hoy (★)" : auto ? `Por el nombre: ${nombreDe(auto, sombreros)}` : "Sin sombrero (lo pone la IA)"}</option>
+                    <option value="hoy">Tus 3 de hoy (★)</option>
                     {sombreros.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
                     <option value="no">No traer esta lista</option>
                   </select>

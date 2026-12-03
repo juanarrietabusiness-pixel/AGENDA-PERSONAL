@@ -84,7 +84,7 @@ un bloque y el aviso de Telegram al empezar el bloque. **Lo que no se hizo pasa 
 lo de días anteriores, `rodar-atrasadas:<día>`): al siguiente bloque que le toca (el mismo, uno que se llame como ella —si
 en la semana hay un bloque con su nombre, sólo ésos: `destinosPosibles`— o uno de su sombrero) con sitio, en 14 días como
 mucho. Lleva `pasadas` y `vieneDe` (se ve «Viene de ayer · 2.ª vez»); la FECHA LÍMITE no se toca ni se pasa más allá de
-ella (`sinSitio`); lo que se repite no rueda; con `MAX_PASADAS` (3) se queda en «Por decidir» (`aDecidir`, con botones en
+ella (`sinSitio`); lo que se repite rueda, pero nunca más allá de su siguiente vez (ver «Lo que se repite y no es rutina»); la ★ no rueda: sigue al día siguiente (`pasarEstrellas`); con `MAX_PASADAS` (3) se queda en «Por decidir» (`aDecidir`, con botones en
 el cierre de Telegram). Lo que se decide a mano (`posponer`) vuelve a 0. El cierre dice a dónde pasó cada una
 (`textoDeRodadas`) y el resumen de la mañana lo recuerda. Lo que no estaba en un bloque sigue a «Por decidir» como siempre.
 
@@ -103,6 +103,28 @@ reserva propone lo siguiente. **En Hoy, lo hecho de Tus 3 se va** (a la vista s�
 una hecha, `.foco-avance`; queda en «Hechas» y con «Deshacer») y **no se repite en la lista**: «Otras tareas» son las
 demás (secundarias). En la agenda de Hoy, Especiales va ANTES que Recordatorios. **Lo hecho se borra solo** (`ajustes.borrarHechas`, 7 días por defecto; `purgarHechas` una
 vez al día en la vuelta, con la reserva `purga:<día>`), sólo de la agenda.
+
+**La ★ planea y sigue** (decisión de Juan): poner la ★ deja la tarea PARA HOY (`cuando` = hoy; si venía de otro día,
+`pasadas` vuelve a 0), también desde el diálogo de un bloque. La ★ que no se hizo NO rueda a otro bloque por la noche
+(`rodarPendientes` la salta): de madrugada `pasarEstrellas` (semana.js, en la vuelta con la reserva `estrellas:<día>`) la
+deja con su ★ para el día nuevo, primera en Tus 3, con «Viene de ayer» (`pasadas` +1, `vieneDe`). Al día `MAX_PASADAS` (3)
+pierde la ★ y queda para «Por decidir»; una ★ de hace más de 3 días (de antes de esto) sólo se apaga.
+
+**La lista «Hoy» de Google Tasks = Tus 3** (`src/lib/listaHoy.js`, puro; en la vuelta de `worker/lib/google.js`). La API
+de Google Tasks NO tiene estrella (ni `starred` ni nada parecido: sólo tareas y listas; se comprobó en su documento de
+descubrimiento), así que «Destacados» no se puede leer. En su lugar, una lista que se llama «Hoy» (o «Para hoy», «Mi
+día», «Today»; o la que se escoja en Ajustes → Google como «Tus 3 de hoy (★)»: `ajustes.listas[id] = "hoy"`). Kairos la
+crea UNA vez si no existe. En los dos sentidos: mover una tarea a «Hoy» allá le pone la ★ de hoy aquí
+(`cambiosDeHoy`; recuerda su lista de antes en `google.origen`); ponerle la ★ aquí la MUEVE allá a «Hoy» y quitarla (o que
+pase el día, o hacerla) la devuelve a su lista (`movimientosDeHoy`, `tasks.move` con `destinationTasklist`, 8 por vuelta,
+`trasMover`). Si Google le cambia el id al mover, `reenlazarMovidas` reconoce que es la misma (mismo título) y la reenlaza
+en vez de borrar y crear otra. Los cambios de una vuelta se juntan uno por tarea, el último gana (`fundirCambios` sobre
+`conCambios`). «#hoy» en el título (aquí o en Google) hace lo mismo y sale del título (`leerMarcaHoy` en empresas.js).
+**La fecha de Google Tasks es «cuándo», no fecha límite** (lo que se pone allá es el día en que se hace): lo nuevo entra
+con `cuando`, y las de antes (de Google, abiertas, con `limite` y sin `cuando`) se pasaron una vez (`fechaComoCuando`).
+Hecha allá conserva su ★ (como aquí). **El PUT de `elementos` conserva SIEMPRE el `google` del servidor**
+(`anterior.google`): una copia vieja de la pantalla devolvería `google.lista` a lo de antes y la vuelta volvería a poner
+una ★ que se acababa de quitar.
 
 **Menos ruido, más foco** (decisión de Juan: «que promueva el enfoque, que sea fácil de entender»). En Hoy, «Ahora» y «Tus
 3» van en UNA tarjeta (`.foco`, en el centro): el bloque con su lista y Tus 3 como filas compactas (`Fila compacta`: sin
@@ -258,7 +280,9 @@ antes; «★ Especial» = `clase: "especial"` → color fuerte, ARRIBA del día 
 cada semana» → si no es con personas ni especial va a la semana tipo como compromiso), **Recordatorio** (campana) y
 **Tarea** (arriba del día). En el calendario, `esRutinario` (rejilla.js) decide el gris: lo que se repite cada semana o
 cada día (una serie de Google, un evento con FREQ=WEEKLY/DAILY, los compromisos del ritmo); lo de una vez va en color con
-el borde de su sombrero, y lo especial nunca es rutina. Un especial con hora sale dos veces: `piezasDelDia` lo mete en su
+el borde de su sombrero; lo especial, una reunión (`clase: "reunion"`) y lo que es con otras personas (`conPersonas`)
+nunca son rutina, aunque se repitan: la mentoría de los miércoles va en COLOR y con su aviso (cada vez es con alguien
+distinto). La agenda de Hoy usa la misma regla para esconder la rutina (`agendaDelDia` llama a `esRutinario`). Un especial con hora sale dos veces: `piezasDelDia` lo mete en su
 hora y en «Del día» (`arriba: true`, otra clave), y lo de arriba va en orden: especial, eventos, recordatorios, tareas.
 En Semana, lo especial y lo de todo el día van ANTES de las tareas del día. `convertir` a especial conserva la hora (sin
 hora queda de todo el día). Un especial con otras personas lleva `conPersonas`. El especial avisa como una reunión
@@ -311,6 +335,36 @@ lo nuevo y suyo de una vez (de hoy en adelante) pasa a Kairos; lo que Kairos cre
 = su id, en `aEventoGoogle`) y aquí ya no existe se borra allá (un borrado que no llegó). Las tareas se piden con las
 borradas (`showDeleted`). Lo que se repite sólo se mira por si se borró: la RUTINA y las series se cambian en Kairos. Las
 invitaciones de otros siguen viniendo de Google.
+
+**Lo que se repite y no es rutina** (`src/lib/repetir.js`, puro). En el editor, «Se repite»: no, cada día, cada semana
+(con sus días), cada mes o cada año (`leerRepeticion` / `reglaDeRepeticion`); una regla que no sabe escribir (cada dos
+semanas, el último viernes) se conserva como «otra» y se describe. **Una TAREA que se repite** (las finanzas de los
+viernes; también desde el «+» de Plan, con sus días: `tareaQueSeRepite`, `primeraVez`) va a su bloque ese día; si no se
+hace, `rodarPendientes` la pasa al siguiente bloque que le toca, NUNCA más allá de la siguiente vez que le toca
+(`siguienteVez`): si no hay sitio antes, o ya se pasó `MAX_PASADAS` veces, salta a esa siguiente vez con `pasadas` en 0
+(una sola, no dos). **Una reunión que se repite** se ve en color y cada vez puede ser distinta: «Esta vez» del editor
+(un evento que se repite abierto desde un día: `App.onAbrir` busca la serie guardada y le pasa `dia`) guarda en
+`veces[AAAA-MM-DD]` con quién (`personas`), notas, otra hora o «esta vez no hay» (`quitada`) (`conEstaVez`, que olvida lo
+de hace más de 62 días). `estaVez` (agenda.js) lo aplica al leer cada vez (`eventosDelPeriodo`, `eventosDelDia`: una
+`quitada` no sale) y `tituloConQuien` lo dice («Mentoría · con Pedro») en Hoy, Plan, la rejilla, el resumen de la mañana
+y el aviso de Telegram de media hora antes. **Las reuniones le quitan tiempo a su bloque**: `repartir` (semana.js) recibe
+`ocupado` (`tiempoOcupado` de los eventos con hora de ese día: no lo de todo el día ni «hora por definir») y empieza a
+contar con esos minutos; `carga(tareas, bloque, reuniones)` resta lo mismo de lo que cabe. Lo pasan Hoy («Ahora» y los
+grupos), Plan (Semana) y el diálogo de un bloque; `rodarPendientes` todavía no.
+
+**El editor, sólo lo que hace falta** (decisión de Juan): Qué, ¿Qué es?, Sombrero, Proyecto, Cuándo, Hora, Fecha límite,
+Se repite, Importante, Pasos y Notas. Fuera de la pantalla (los datos se conservan): Cuánto toma, Valor, Lista, «La puede
+hacer otra persona» / «La espero de» y el campo de Etiquetas. La empresa y las etiquetas salen como chips con × debajo del
+título (se ponen escribiendo #algo en el título: `conHashtags`). Los pasos van plegados («+ Añadir pasos») y, con alguno,
+«Convertir en proyecto» (`aProyecto` en tablero.js: el proyecto con su nombre y sombrero, cada paso una tarea suya, los
+hechos hechos, y el primero abierto hereda día, hora, ★ y bloque; no a una tarea de Juancito Ads). El editor quita de lo
+que guarda lo que sólo sirve para pintar (`dia`, `clave`, `estaVez`).
+
+**El micrófono en el iPhone instalado** (`IOS_INSTALADA` en Burbuja.jsx): iOS no recuerda el permiso del micrófono para
+las apps de la pantalla de inicio (lo pide cada vez; error de WebKit 215884), y no se arregla desde el código. Ahí la
+burbuja NO usa SpeechRecognition: tocarla abre el chat con el teclado ya abierto (`flushSync` + `focus` dentro del toque:
+si el foco llega después, iOS no abre el teclado) y dice «toca el micrófono de tu teclado», que dicta sin pedir permiso.
+En Safari, en Android y en la computadora, el dictado de siempre. Las notas de voz por Telegram siguen igual.
 
 **Lo repetido** (se vio en producción: «Ensayo Presentación Chile» tres veces): una tarea creada aquí se subía a Google y
 la PANTALLA, al guardarla después con su copia de antes, mandaba la fila SIN `google` y borraba el enlace; la siguiente

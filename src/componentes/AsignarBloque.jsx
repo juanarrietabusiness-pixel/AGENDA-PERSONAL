@@ -14,15 +14,15 @@ import { textoLargo, textoHora } from "../lib/fechas.js";
  * solas, por su nombre (empresa, etiqueta, proyecto) o por su sombrero (`repartir`). Se ordenan a mano por su asa
  * ⋮⋮ (con el dedo, el ratón o las flechas): es el orden del día, el mismo de Hoy.
  */
-export default function AsignarBloque({ bloque, dia, hoy, acciones, proyectos = [], sombreros, todos = [], ritmo = null, cambiar, avisar, onCerrar, onEditar = null }) {
+export default function AsignarBloque({ bloque, dia, hoy, acciones, proyectos = [], sombreros, todos = [], ritmo = null, ocupado = [], cambiar, avisar, onCerrar, onEditar = null }) {
   const ref = useDialogo(onCerrar);
   const id = useId();
   const [nueva, setNueva] = useState("");
   const ctx = { hoy, proyectos, sombreros };
   // En el orden del día (el que pusiste a mano o en «Prepara tu día»); lo demás, por prioridad.
-  const en = tareasDelBloque(ordenarPor(acciones, "prioridad", ctx), bloque, dia, { todos, ritmo, hoy, proyectos, sombreros });
+  const en = tareasDelBloque(ordenarPor(acciones, "prioridad", ctx), bloque, dia, { todos, ritmo, hoy, proyectos, sombreros, ocupado });
   const ord = useOrdenar((_, ids) => cambiar((x) => ({ ...x, acciones: ordenarEnElDia(x.acciones, dia, ids) })));
-  const c = carga(en, bloque);
+  const c = carga(en, bloque, ocupado);
   const candidatas = ordenarPor(
     acciones.filter((a) => a.estado === "abierta" && a.lista === "siguientes" && (a.clase ?? "tarea") === "tarea" && !en.some((x) => x.id === a.id) && (!bloque.sombrero || a.sombrero === bloque.sombrero)),
     "prioridad",
@@ -62,6 +62,16 @@ export default function AsignarBloque({ bloque, dia, hoy, acciones, proyectos = 
               <li key={a.id} ref={o?.ref} style={o?.style} className={o?.moviendo ? "moviendo" : undefined}>
                 {o && <button {...o.asa}><Icon name="grip" size={15} /></button>}
                 <span>{a.titulo} <small>{horas(Number(a.minutos) || 30)}</small></span>
+                <button
+                  type="button"
+                  className="editar-fila fijar"
+                  aria-pressed={a.enfoque === dia}
+                  aria-label={a.enfoque === dia ? `Quitar de tus 3 de ese día: ${a.titulo}` : `Una de tus 3 de ese día: ${a.titulo}`}
+                  title={dia === hoy ? "Tus 3 de hoy" : "Tus 3 de ese día"}
+                  onClick={() => poner(a.id, a.enfoque === dia ? { enfoque: null } : { enfoque: dia, cuando: dia, noHoy: null })}
+                >
+                  <Icon name="star" size={15} />
+                </button>
                 {a.bloque === bloque.id ? (
                   <button type="button" className="boton fantasma" onClick={() => poner(a.id, { bloque: null })}>Quitar</button>
                 ) : (

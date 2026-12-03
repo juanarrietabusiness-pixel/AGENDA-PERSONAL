@@ -15,7 +15,7 @@
 
 import { REINO, sombrerosDe } from "./sombreros.js";
 import { RITMO_BASE } from "./ritmo.js";
-import { tocaEl } from "./recurrencia.js";
+import { tocaEl, siguiente } from "./recurrencia.js";
 import { minutos, aHora, diaSemana, sumarDias as sumarDiasLocal } from "./fechas.js";
 
 const CODIGOS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
@@ -196,9 +196,10 @@ export function moverEnLista(ids, id, destino) {
  * Las tareas de un día repartidas en sus bloques sin pasar de lo que cabe en cada uno mientras haya otro posible.
  * Devuelve { porBloque: Map(id → tareas), fuera: tareas sin bloque }. Las asignadas a mano van primero.
  */
-export function repartir(tareas, bloques, { dia = null, ...opciones } = {}) {
+export function repartir(tareas, bloques, { dia = null, ocupado = [], ...opciones } = {}) {
   const porBloque = new Map(bloques.map((b) => [b.id, []]));
-  const usado = new Map(bloques.map((b) => [b.id, 0]));
+  // Una reunión dentro de un bloque le quita ese tiempo: caben menos tareas.
+  const usado = new Map(bloques.map((b) => [b.id, minutosOcupados(b, ocupado)]));
   const fuera = [];
   const orden = [...tareas].sort((a, b) => Number(Boolean(b.bloque)) - Number(Boolean(a.bloque)) || (dia ? ordenDelDia(dia)(a, b) : 0));
   for (const a of orden) {
@@ -216,6 +217,19 @@ export function repartir(tareas, bloques, { dia = null, ...opciones } = {}) {
   return { porBloque, fuera };
 }
 
+/** Lo que ocupa tiempo un día (reuniones, citas, eventos con hora; no lo de todo el día ni «hora por definir»). */
+export const tiempoOcupado = (eventos = []) =>
+  eventos
+    .filter((e) => e && /^\d{2}:\d{2}$/.test(e.inicio ?? "") && /^\d{2}:\d{2}$/.test(e.fin ?? "") && e.fin > e.inicio && !(e.inicio === "00:00" && e.fin === "23:59") && !e.horaPorDefinir)
+    .map((e) => ({ inicio: e.inicio, fin: e.fin }));
+
+/** Los minutos de un bloque que ya ocupan las reuniones de ese día. */
+function minutosOcupados(b, ocupado) {
+  if (!ocupado?.length || !b.inicio || !b.fin) return 0;
+  const [bi, bf] = [minutos(b.inicio), minutos(b.fin)];
+  return ocupado.reduce((t, e) => t + Math.max(0, Math.min(bf, minutos(e.fin)) - Math.max(bi, minutos(e.inicio))), 0);
+}
+
 /**
  * Las tareas de un bloque ese día (con `ritmo`, `hoy`, `proyectos` y `sombreros` para saber todo lo del día). `todos`
  * son los bloques de ese día; sin `ritmo`, se usan ellos.
@@ -230,6 +244,16 @@ export function tareasDelBloque(acciones, bloque, dia, { todos = [], ritmo = nul
 // ------------------------------------------------------------
 // Lo que no se hizo en su bloque pasa al siguiente
 // ------------------------------------------------------------
+
+/** La siguiente vez que le toca a una tarea que se repite (por calendario), después de su día; o null. */
+function siguienteVez(a) {
+  if (!a.repite?.regla || a.repite.modo === "despues" || !a.cuando) return null;
+  try {
+    return siguiente(a.repite.regla, a.repite.inicio ?? a.cuando, a.cuando);
+  } catch {
+    return null;
+  }
+}
 
 /** Veces que una tarea se pasa sola al siguiente bloque; a la siguiente, va a «Por decidir». */
 export const MAX_PASADAS = 3;
@@ -258,29 +282,42 @@ export function rodarPendientes(acciones, ritmo, { hasta, ahora = "23:59", ...op
     }
     return (id) => usoDe.get(`${d}|${id}`) ?? 0;
   };
+  // La ★ no rueda: sigue con su estrella al día siguiente (`pasarEstrellas`). Lo que se repite sí rueda, pero nunca más
+  // allá de la siguiente vez que le toca: ahí se queda (una sola, no dos).
   const candidatas = acciones
-    .filter((a) => vaEnBloque(a) && a.cuando && a.cuando <= hasta && !a.repite?.regla)
+    .filter((a) => vaEnBloque(a) && a.cuando && a.cuando <= hasta && !(a.enfoque && a.enfoque >= a.cuando))
     .sort((a, b) => a.cuando.localeCompare(b.cuando) || ordenDelDia(a.cuando)(a, b));
+  const saltar = (a, tope) => {
+    const b = destinosPosibles({ ...a, bloque: null }, ritmo, semanaDelDia(ritmo, tope).bloques, opciones)[0] ?? null;
+    const despues = { ...a, cuando: tope, pasadas: 0, vieneDe: a.vieneDe ?? a.cuando, enfoque: null, planDia: null };
+    actual.set(a.id, despues);
+    movidas.push({ antes: a, despues, bloque: b, dia: tope });
+  };
   for (const a of candidatas) {
     const delDia = semanaDelDia(ritmo, a.cuando).bloques;
     const suyos = bloquesPosibles(a, delDia, opciones);
     if (!suyos.length) continue; // no estaba en un bloque: sigue la regla de siempre («Por decidir»)
     if (a.cuando === hasta && suyos.some((b) => b.fin > ahora)) continue; // su bloque no ha terminado
+    const tope = siguienteVez(a);
+    if (a.repite?.regla && !tope) continue;
     if ((a.pasadas ?? 0) >= MAX_PASADAS) {
-      if (a.cuando === hasta) aDecidir.push(a);
+      if (tope) saltar(a, tope);
+      else if (a.cuando === hasta) aDecidir.push(a);
       continue;
     }
     let destino = null;
     for (let i = 1; i <= BUSCAR_DIAS && !destino; i++) {
       const d = sumarDiasLocal(hasta, i);
       if (a.limite && d > a.limite) break;
+      if (tope && d >= tope) break;
       const bloques = semanaDelDia(ritmo, d).bloques;
       const usado = uso(d, bloques);
       const b = destinosPosibles({ ...a, bloque: null }, ritmo, bloques, opciones).find((x) => usado(x.id) + minutosDe(a) <= duracion(x));
       if (b) destino = { d, b };
     }
     if (!destino) {
-      sinSitio.push(a);
+      if (tope) saltar(a, tope);
+      else sinSitio.push(a);
       continue;
     }
     const { d, b } = destino;
@@ -292,10 +329,33 @@ export function rodarPendientes(acciones, ritmo, { hasta, ahora = "23:59", ...op
   return { movidas, aDecidir, sinSitio };
 }
 
+/** Una ★ de hace más de esto ya no se trae: era de antes de que la ★ siguiera sola. */
+const ESTRELLA_VIEJA = 3;
+
+/**
+ * La ★ que no se hizo sigue al día siguiente (decisión de Juan): con su estrella, planeada para hoy y «Viene de ayer»
+ * (`pasadas`, `vieneDe`). Al día `MAX_PASADAS` se le quita la ★ y queda para «Por decidir» (hacerla, otro día o
+ * soltarla). Una ★ vieja (de antes de esto) sólo se apaga. Lo hecho no se toca. Puro: [{ antes, despues }].
+ */
+export function pasarEstrellas(acciones, hoy) {
+  const out = [];
+  for (const a of acciones) {
+    if (a.estado !== "abierta" || (a.clase ?? "tarea") !== "tarea" || !a.enfoque || a.enfoque >= hoy) continue;
+    if (a.enfoque < sumarDiasLocal(hoy, -ESTRELLA_VIEJA) || (a.pasadas ?? 0) >= MAX_PASADAS) {
+      out.push({ antes: a, despues: { ...a, enfoque: null, planDia: null } });
+      continue;
+    }
+    const dia = a.cuando && a.cuando < a.enfoque ? a.cuando : a.enfoque;
+    out.push({ antes: a, despues: { ...a, enfoque: hoy, cuando: hoy, planDia: null, noHoy: null, pasadas: (a.pasadas ?? 0) + 1, vieneDe: a.vieneDe ?? dia } });
+  }
+  return out;
+}
+
 /** Minutos de tareas en un bloque frente a lo que dura: { ocupado, cabe, sobra }. */
-export function carga(tareas, bloque) {
+export function carga(tareas, bloque, reuniones = []) {
   const ocupado = tareas.reduce((s, a) => s + (Number(a.minutos) || 30), 0);
-  const cabe = duracion(bloque);
+  // Lo que cabe es el bloque menos lo que ocupan sus reuniones.
+  const cabe = Math.max(0, duracion(bloque) - minutosOcupados(bloque, reuniones));
   return { ocupado, cabe, sobra: ocupado - cabe };
 }
 

@@ -264,7 +264,9 @@ describe("Plan: las tareas del día arriba", () => {
 describe("cómo se ve cada cosa en Plan", () => {
   it("gris sólo lo que se repite cada semana; lo de una vez y lo especial, en color", () => {
     expect(esRutinario({ clase: "evento", repite: { regla: "FREQ=WEEKLY;BYDAY=MO" } })).toBe(true);
-    expect(esRutinario({ clase: "reunion", repite: { regla: "FREQ=DAILY" } })).toBe(true);
+    // Una reunión que se repite (la mentoría de los miércoles) va en color: cada vez es con alguien distinto.
+    expect(esRutinario({ clase: "reunion", repite: { regla: "FREQ=WEEKLY;BYDAY=WE" } })).toBe(false);
+    expect(esRutinario({ clase: "evento", conPersonas: true, repite: { regla: "FREQ=DAILY" } })).toBe(false);
     expect(esRutinario({ clase: "reunion" })).toBe(false);
     expect(esRutinario({ clase: "evento", repite: { regla: "FREQ=MONTHLY;BYMONTHDAY=3" } })).toBe(false);
     expect(esRutinario({ clase: "especial", repite: { regla: "FREQ=WEEKLY;BYDAY=SA" } })).toBe(false);

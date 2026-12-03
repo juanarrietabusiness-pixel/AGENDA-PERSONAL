@@ -39,7 +39,8 @@ import { ocurrencias } from "../../src/lib/recurrencia.js";
 import { claseDeRitmo } from "../../src/lib/semana.js";
 import { planDeTraspaso, candidatosACopiar, vueltaDeEventos, vueltaDeTareas, eventoDeGoogle, esSuyo, googleMasNuevo, aplicarDeGoogle, fusionarRepetidas, plano } from "./principal.js";
 import { sombreroDeJuancito, SERVICIO as SERVICIO_JUANCITO } from "./juancito.js";
-import { buscarEmpresa, empresasConocidas, tituloParaGoogle } from "../../src/lib/empresas.js";
+import { buscarEmpresa, empresasConocidas, tituloParaGoogle, leerMarcaHoy } from "../../src/lib/empresas.js";
+import { listaHoyDe, cambiosDeHoy, movimientosDeHoy, trasMover, reenlazarMovidas, fundirCambios, conCambios, NOMBRE_LISTA_HOY } from "../../src/lib/listaHoy.js";
 
 export const ALCANCES = ["openid", "email", "https://www.googleapis.com/auth/calendar", "https://www.googleapis.com/auth/tasks"];
 const AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -409,7 +410,7 @@ export async function dejarDePublicar(env, almacen) {
  * Las tareas de Google → aquí. Puro: lo hecho allá se marca hecho; lo nuevo y abierto de allá entra en el sombrero de
  * su lista (o sin sombrero: lo pone después la IA).
  */
-export function cambiosDesdeGoogle(tareas, acciones, { hoy, cuenta, servicio, sombrero = null, lista = "@default", empresas = [], sombreroEmpresas = null }) {
+export function cambiosDesdeGoogle(tareas, acciones, { hoy, cuenta, servicio, sombrero = null, lista = "@default", empresas = [], sombreroEmpresas = null, deHoy = false }) {
   const porId = new Map(acciones.filter((a) => a.google?.id).map((a) => [a.google.id, a]));
   const cambios = [];
   const usadas = new Set();
@@ -418,13 +419,16 @@ export function cambiosDesdeGoogle(tareas, acciones, { hoy, cuenta, servicio, so
     const local = porId.get(t.id);
     const hecha = t.status === "completed";
     if (local) {
-      if (hecha && local.estado === "abierta") cambios.push({ ...local, estado: "hecha", hechaEl: hoy, enfoque: null });
+      if (hecha && local.estado === "abierta") cambios.push({ ...local, estado: "hecha", hechaEl: hoy });
       else if (!hecha && local.estado === "hecha") cambios.push({ ...local, estado: "abierta", hechaEl: null });
       continue;
     }
     if (hecha || !String(t.title ?? "").trim()) continue;
-    // «Revisar copys #Feria del Lente»: va a esa empresa (y a su sombrero), sin el # en el título.
-    const { titulo, cliente } = buscarEmpresa(t.title, empresas);
+    // «Revisar copys #Feria del Lente»: va a esa empresa (y a su sombrero), sin el # en el título. «#hoy» (o escrita en
+    // la lista «Hoy»): una de tus 3 de hoy.
+    const marca = leerMarcaHoy(t.title);
+    const { titulo, cliente } = buscarEmpresa(marca.titulo, empresas);
+    const estrella = deHoy || marca.hoy;
     // ¿Es una de aquí que perdió su enlace? Se vuelve a enlazar en vez de crear otra (así se duplicaban).
     const suya = acciones.find((a) => !a.google?.id && a.estado === "abierta" && !usadas.has(a.id) && (plano(a.titulo) === plano(t.title) || plano(a.titulo) === plano(titulo)));
     if (suya) {
@@ -432,7 +436,9 @@ export function cambiosDesdeGoogle(tareas, acciones, { hoy, cuenta, servicio, so
       cambios.push({ ...suya, google: { cuenta, servicio, lista, id: t.id } });
       continue;
     }
-    cambios.push(nuevaAccion({ titulo: titulo || t.title, notas: t.notes ?? "", sombrero: cliente ? (sombreroEmpresas ?? sombrero) : sombrero, cliente, lista: "siguientes", limite: t.due ? String(t.due).slice(0, 10) : null, google: { cuenta, servicio, lista, id: t.id }, origen: "google" }, hoy));
+    // La fecha de Google Tasks es CUÁNDO la haces, no una fecha límite (rojo sólo es un límite real que se pasó).
+    const due = t.due ? String(t.due).slice(0, 10) : null;
+    cambios.push(nuevaAccion({ titulo: titulo || t.title, notas: t.notes ?? "", sombrero: cliente ? (sombreroEmpresas ?? sombrero) : sombrero, cliente, lista: "siguientes", cuando: estrella ? hoy : due, ...(estrella ? { enfoque: hoy } : {}), google: { cuenta, servicio, lista, id: t.id }, origen: "google" }, hoy));
   }
   return cambios;
 }
@@ -496,15 +502,41 @@ export async function sincronizar(env, almacen, { hoy, forzar = false } = {}) {
       }
       c = { ...c, datos };
       if ((c.datos.ajustes?.tareasDe ?? []).length) {
-        const estado = await almacen.estado();
+        let estado = await almacen.estado();
         const sombreros = sombrerosDe(estado.ajustes);
         // En los dos sentidos se piden también las borradas: borrar allá borra aquí.
         const q = new URLSearchParams({ showCompleted: "true", showHidden: "true", maxResults: "100", ...(dos ? { showDeleted: "true" } : {}) });
         const enlaces = c.datos.ajustes?.listas ?? {};
-        const listas = (c.datos.listasTareas?.length ? c.datos.listasTareas : [{ id: "@default", nombre: "" }]).filter((l) => enlaces[l.id] !== "no").slice(0, 10);
+        // La lista «Hoy» de Google Tasks = tus 3 de hoy (la ★ de Google no sale por su API). Si no existe, se crea UNA
+        // vez: si Juan la borra, no vuelve.
+        let listasT = c.datos.listasTareas ?? [];
+        let hoyId = listaHoyDe(listasT, enlaces);
+        if (!hoyId && !c.datos.hoyCreada && listasT.length) {
+          try {
+            const nueva = await api(env, almacen, c.servicio, `${TASKS}/users/@me/lists`, { method: "POST", body: { title: NOMBRE_LISTA_HOY } });
+            if (nueva?.id) {
+              hoyId = String(nueva.id);
+              listasT = [...listasT, { id: hoyId, nombre: NOMBRE_LISTA_HOY }];
+            }
+          } catch {
+            /* sin la lista «Hoy», la ★ sigue funcionando en Kairos */
+          }
+          c = { ...c, datos: { ...((await almacen.conexion(c.servicio))?.datos ?? c.datos), listasTareas: listasT, hoyCreada: true } };
+          await almacen.guardarConexion(c.servicio, c.datos);
+        }
+        // Una vez: la fecha de lo que vino de Google Tasks era CUÁNDO hacerlo, no una fecha límite (salía en rojo al pasar).
+        if (!c.datos.fechaComoCuando) {
+          const pasar = estado.acciones.filter((a) => a.origen === "google" && a.google?.servicio === c.servicio && a.estado === "abierta" && a.limite && !a.cuando).map((a) => ({ ...a, cuando: a.limite, limite: null }));
+          if (pasar.length) await almacen.lote(pasar.map((a) => almacen.sentenciaElemento("accion", a)));
+          c = { ...c, datos: { ...((await almacen.conexion(c.servicio))?.datos ?? c.datos), fechaComoCuando: true } };
+          await almacen.guardarConexion(c.servicio, c.datos);
+          if (pasar.length) estado = await almacen.estado();
+        }
+        const listas = (listasT.length ? listasT : [{ id: "@default", nombre: "" }]).filter((l) => enlaces[l.id] !== "no").slice(0, 10);
         let cambios = [];
-        const borrar = [];
-        const subir = [];
+        let borrar = [];
+        let subir = [];
+        const porLista = {};
         const vigencias = dos ? await almacen.vigencias("accion") : new Map();
         const ligadas = new Set(estado.acciones.map((a) => a.google?.id).filter(Boolean));
         // Las empresas (de Juancito Ads y las que ya llevan las tareas): «#dcasa» en una tarea de allá la lleva a la suya.
@@ -514,6 +546,7 @@ export async function sincronizar(env, almacen, { hoy, forzar = false } = {}) {
         for (const l of listas) {
           const r = await api(env, almacen, c.servicio, `${TASKS}/lists/${encodeURIComponent(l.id)}/tasks?${q}`);
           const items = r?.items ?? [];
+          porLista[l.id] = items;
           const ya = [...estado.acciones, ...cambios];
           if (dos) {
             const v = vueltaDeTareas({ tareas: items, acciones: estado.acciones, vigencias, hoy, empresas, sombreroEmpresas });
@@ -522,8 +555,14 @@ export async function sincronizar(env, almacen, { hoy, forzar = false } = {}) {
             subir.push(...v.subir);
           }
           const nuevas = dos ? items.filter((t) => !ligadas.has(t.id)) : items;
-          cambios = [...cambios, ...cambiosDesdeGoogle(nuevas, ya, { hoy, cuenta: c.datos.cuenta, servicio: c.servicio, sombrero: sombreroDeLista(l, sombreros, enlaces), lista: l.id, empresas, sombreroEmpresas })];
+          cambios = [...cambios, ...cambiosDesdeGoogle(nuevas, ya, { hoy, cuenta: c.datos.cuenta, servicio: c.servicio, sombrero: sombreroDeLista(l, sombreros, enlaces), lista: l.id, empresas, sombreroEmpresas, deHoy: l.id === hoyId })];
         }
+        // Lo que Google movió de lista con otro id es la misma tarea (no se borra y se crea otra); y la lista «Hoy»: lo
+        // que entró allá queda con ★, lo que salió la pierde. Cada paso, sobre lo que dejó el anterior.
+        ({ borrar, cambios } = reenlazarMovidas({ borrar, cambios, acciones: estado.acciones, hoyId, hoy }));
+        cambios = fundirCambios([...cambios, ...cambiosDeHoy({ porLista, hoyId, acciones: conCambios(estado.acciones, cambios), hoy })]);
+        const ultimas = conCambios(estado.acciones, cambios);
+        subir = subir.map((a) => ultimas.find((x) => x.id === a.id) ?? a);
         for (const a of subir.slice(0, 10)) await actualizarTarea(env, almacen, a).catch(() => null);
         if (borrar.length) await almacen.lote(borrar.map((id) => almacen.sentenciaBorrar("accion", id)));
         total += borrar.length;
@@ -542,6 +581,26 @@ export async function sincronizar(env, almacen, { hoy, forzar = false } = {}) {
         }
         if (cambios.length) await almacen.lote(cambios.map((a) => almacen.sentenciaElemento("accion", a)));
         total += cambios.length;
+        // Kairos → Google: lo de ★ hoy va a la lista «Hoy»; lo que está allá sin ★ de hoy vuelve a su lista.
+        if (hoyId) {
+          const actuales = conCambios(estado.acciones, cambios).filter((a) => !borrar.includes(a.id));
+          const otras = listasT.filter((l) => l.id !== hoyId);
+          const listaDe = (a) => {
+            const id = listaParaSombrero(otras, a.sombrero, sombreros, enlaces);
+            return id === "@default" ? null : id;
+          };
+          const movidas = [];
+          for (const m of movimientosDeHoy({ acciones: actuales, hoyId, hoy, servicio: c.servicio, listaDe }).slice(0, 8)) {
+            try {
+              const r = await api(env, almacen, c.servicio, `${TASKS}/lists/${encodeURIComponent(m.desde)}/tasks/${encodeURIComponent(m.accion.google.id)}/move?destinationTasklist=${encodeURIComponent(m.hacia)}`, { method: "POST" });
+              movidas.push(trasMover(m.accion, { desde: m.desde, hacia: m.hacia, hoyId, id: r?.id && String(r.id) !== m.accion.google.id ? String(r.id) : null }));
+            } catch {
+              /* la siguiente vuelta lo intenta otra vez */
+            }
+          }
+          if (movidas.length) await almacen.lote(movidas.map((a) => almacen.sentenciaElemento("accion", a)));
+          total += movidas.length;
+        }
       }
       await almacen.marcarConexion(c.servicio, { sincronizado: new Date().toISOString(), error: fallos.length ? `No pude leer ${fallos.join("; ")}`.slice(0, 500) : null });
     } catch (e) {

@@ -3,7 +3,7 @@ import Icon from "../componentes/Icon.jsx";
 import { lunesDe, sumarDias, sumarMeses, DIAS, DIAS_CORTOS, MESES, partes, diaSemana, horaCorta, rangoCorto, textoCorto, textoLargo, minutos, aHora } from "../lib/fechas.js";
 import { eventosDelDia } from "../lib/hoy.js";
 import { sombrerosDe, estiloDe, nombreDe, balance, descuidados } from "../lib/sombreros.js";
-import { ordenarPor, claseDeGoogle, esTodoElDia, eventosPorAgendar, normalizarEvento, porAgendar, marcasDeDias } from "../lib/agenda.js";
+import { ordenarPor, claseDeGoogle, esTodoElDia, eventosPorAgendar, normalizarEvento, porAgendar, marcasDeDias, tituloConQuien } from "../lib/agenda.js";
 import { RITMO_BASE, aplicarRitmo } from "../lib/ritmo.js";
 import SemanaTipo from "../componentes/SemanaTipo.jsx";
 import AsignarBloque from "../componentes/AsignarBloque.jsx";
@@ -16,7 +16,7 @@ import CrearAqui from "../componentes/CrearAqui.jsx";
 import { useDialogo } from "../hooks/useDialogo.js";
 import { useMedia } from "../hooks/useMedia.js";
 import { piezasDelDia, huecos, ventanaDelDia, duracionCercana, esRutinario } from "../lib/rejilla.js";
-import { seriesTraidas, horasPorSombrero, semanaDelDia, diaEnBloques, minutosSinSombrero, porRevisar, textoHoras, moverSiempre, tareasDelDia, diaAutomatico, ordenarEnElDia, moverEnLista } from "../lib/semana.js";
+import { seriesTraidas, horasPorSombrero, semanaDelDia, diaEnBloques, tiempoOcupado, minutosSinSombrero, porRevisar, textoHoras, moverSiempre, tareasDelDia, diaAutomatico, ordenarEnElDia, moverEnLista } from "../lib/semana.js";
 import { zonaDeSoltar, empezarArrastre } from "../lib/arrastre.js";
 
 const EN_BLOQUE = 3; // tareas que se ven dentro de un bloque; las demás, al tocarlo
@@ -117,14 +117,14 @@ export default function Plan({ estado, hoy, hora, cambiar, onHecha, onAbrir, avi
     const auto = tareasDelDia(acciones, ritmo, d, { hoy, ...enBloques });
     const vence = acciones.filter((a) => a.estado === "abierta" && !a.cuando && a.limite === d && !auto.includes(a) && !diaAutomatico(a, ritmo, hoy, enBloques));
     const resto = acciones.filter((a) => a.estado === "abierta" && a.cuando === d && !auto.includes(a));
-    const base = diaEnBloques(ritmo, d, [...auto, ...resto, ...vence], enBloques);
     const todos = [...propios, ...googleDelDia(d)];
+    const base = diaEnBloques(ritmo, d, [...auto, ...resto, ...vence], { ...enBloques, ocupado: tiempoOcupado(todos) });
     return { dia: d, eventos: todos, ...base, ...piezasDelDia({ ...base, eventos: todos }) };
   });
 
   // Lo de un día del mes: lo especial, las reuniones y compromisos (no tu rutina, que se repite) y las tareas.
   const cosasDe = (d) => {
-    const ev = eventosDelDia(eventos, d).map((e) => ({ clave: `e:${e.id}`, tipo: e.clase === "especial" ? "especial" : "evento", titulo: e.titulo, sombrero: e.sombrero, obj: { ...e, fuente: "agenda" } }));
+    const ev = eventosDelDia(eventos, d).map((e) => ({ clave: `e:${e.id}`, tipo: e.clase === "especial" ? "especial" : "evento", titulo: tituloConQuien(e), sombrero: e.sombrero, obj: { ...e, fuente: "agenda" } }));
     const g = googleDelDia(d)
       .filter((x) => x.clase !== "rutina")
       .map((x) => ({ clave: `g:${x.id}`, tipo: x.todoElDia ? "especial" : "evento", titulo: x.titulo, color: x.color, obj: x }));
@@ -167,7 +167,7 @@ export default function Plan({ estado, hoy, hora, cambiar, onHecha, onAbrir, avi
 
   const abrir = (tipoA, obj, dia) => {
     if (tipoA === "ritmo") return setEditRitmo({ item: ritmo.find((x) => x.id === obj.id) ?? obj, dia });
-    if (tipoA === "evento") return onAbrir("evento", eventos.find((x) => x.id === obj.id) ?? obj);
+    if (tipoA === "evento") return onAbrir("evento", obj);
     return onAbrir(tipoA, obj);
   };
   const abrirBloque = (bloque, dia) => {
@@ -378,6 +378,7 @@ export default function Plan({ estado, hoy, hora, cambiar, onHecha, onAbrir, avi
           sombreros={sombreros}
           todos={semanaDelDia(ritmo, asignando.dia).bloques}
           ritmo={ritmo}
+          ocupado={tiempoOcupado(porDia.find((x) => x.dia === asignando.dia)?.eventos ?? [])}
           cambiar={cambiar}
           avisar={avisar}
           onCerrar={() => setAsignando(null)}
@@ -592,7 +593,7 @@ function Evento({ e, sombreros, onAbrir }) {
       <button type="button" onClick={() => (e.fuente === "google" ? onAbrir("google", e) : e.fuente === "ritmo" ? onAbrir() : onAbrir("evento", e))}>
         <Icon name={icono} size={12} />
         <time>{e.horaPorDefinir ? "Hora por definir" : e.inicio && !e.todoElDia && !esTodoElDia(e) ? rangoCorto(e.inicio, e.fin) : "Todo el día"}</time>
-        <span>{e.titulo}</span>
+        <span>{tituloConQuien(e)}</span>
       </button>
     </li>
   );

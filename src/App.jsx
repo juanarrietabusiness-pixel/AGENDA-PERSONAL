@@ -20,6 +20,7 @@ import { completar, posponer, soltar } from "./lib/metodo.js";
 import { RITMO_BASE, aplicarRitmo } from "./lib/ritmo.js";
 import { sombrerosDe } from "./lib/sombreros.js";
 import { claveDeGoogle, CLASES_GOOGLE, convertir, QUE_ES } from "./lib/agenda.js";
+import { aProyecto } from "./lib/tablero.js";
 import { tema as temaDe } from "./lib/temas.js";
 import { elegirVersiculo, ATRIBUCION } from "./lib/versiculos.js";
 
@@ -134,12 +135,15 @@ export default function App() {
     });
   };
 
-  /** ★: una de tus 3 de hoy (o ya no). */
+  /**
+   * ★: una de tus 3 de hoy (o ya no). Darla la planea para hoy: si no la haces, sigue con su ★ mañana («Viene de
+   * ayer», `pasarEstrellas`) y, con la lista «Hoy» de Google Tasks, va a esa lista.
+   */
   const onEnfoque = (id) => {
     const a = estado.acciones.find((x) => x.id === id);
     if (!a) return;
     const fija = a.enfoque === hoy;
-    conAcciones((lista) => lista.map((x) => (x.id === id ? { ...x, enfoque: fija ? null : hoy, noHoy: null } : x)));
+    conAcciones((lista) => lista.map((x) => (x.id === id ? (fija ? { ...x, enfoque: null, noHoy: null } : { ...x, enfoque: hoy, noHoy: null, cuando: hoy, ...(x.cuando !== hoy ? { pasadas: 0, vieneDe: null } : {}) }) : x)));
     avisar(fija ? `Quité «${a.titulo}» de tus 3 de hoy.` : `«${a.titulo}» es una de tus 3 de hoy.`);
   };
 
@@ -156,7 +160,23 @@ export default function App() {
       return soltar(x, hoy);
     }));
 
-  const onAbrir = (tipo, obj) => setEditando({ tipo, obj });
+  // Un evento se edita sobre lo GUARDADO (lo que se ve puede traer lo de esa vez: con quién, otra hora). Si se repite y
+  // se abrió desde un día, ese día viaja con él: es el de «Esta vez».
+  const onAbrir = (tipo, obj) => {
+    if (tipo === "evento" && obj?.id) {
+      const serie = estado.eventos.find((x) => x.id === obj.id);
+      if (serie) return setEditando({ tipo, obj: serie.repite?.regla && !serie.fecha && obj.dia ? { ...serie, dia: obj.dia } : serie });
+    }
+    return setEditando({ tipo, obj });
+  };
+
+  /** «Convertir en proyecto»: la tarea con pasos pasa a ser un proyecto y cada paso, una tarea suya. */
+  const convertirEnProyecto = (a) => {
+    const { proyecto, acciones } = aProyecto(a, hoy);
+    cambiar((e) => ({ ...e, proyectos: [...e.proyectos, proyecto], acciones: [...e.acciones.filter((x) => x.id !== a.id), ...acciones] }));
+    setEditando(null);
+    avisar(`«${proyecto.nombre}» ahora es un proyecto con ${acciones.length} ${acciones.length === 1 ? "paso" : "pasos"}.`);
+  };
 
   /** Qué es un evento de Google para la agenda (reunión, rutina, especial): vale para toda su serie. */
   const claseGoogle = (evento, clase) => {
@@ -311,6 +331,7 @@ export default function App() {
           hoy={hoy}
           onGuardar={guardarEdicion}
           onBorrar={editando.obj.fuente === "google" ? null : borrarEdicion}
+          onProyecto={convertirEnProyecto}
           onCerrar={() => setEditando(null)}
         />
       )}

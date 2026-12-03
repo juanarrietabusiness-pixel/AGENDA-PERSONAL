@@ -89,6 +89,17 @@ export function buscarEmpresa(texto, empresas = []) {
   return sinNada;
 }
 
+/**
+ * «#hoy» en el título: una de tus 3 de hoy (★), y sale del título. Es el respaldo de la lista «Hoy» de Google Tasks.
+ * Devuelve { titulo, hoy }.
+ */
+export function leerMarcaHoy(texto) {
+  const s = String(texto ?? "");
+  const re = /(^|\s)#hoy(?=$|[\s,.;:!?])/giu;
+  if (!re.test(s)) return { titulo: s, hoy: false };
+  return { titulo: s.replace(re, "$1").replace(/\s+([,.;:!?])/g, "$1").replace(/\s{2,}/g, " ").trim(), hoy: true };
+}
+
 /** El sombrero de las empresas: el de Juancito Ads (o el que se llame «trabajo»). */
 export const sombreroDeEmpresas = (sombreros = []) => sombreros.find((s) => s.fuente === "juancito-ads")?.id ?? sombreros.find((s) => s.id === "trabajo")?.id ?? null;
 

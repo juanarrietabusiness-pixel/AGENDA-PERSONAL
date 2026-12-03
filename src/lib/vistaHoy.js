@@ -8,7 +8,8 @@
 // ============================================================
 
 import { semanaDelDia, repartir } from "./semana.js";
-import { reunionesDelPeriodo, rutinaDelPeriodo, especialesDelMes, accionesDelPeriodo } from "./agenda.js";
+import { esRutinario } from "./rejilla.js";
+import { reunionesDelPeriodo, rutinaDelPeriodo, especialesDelMes, accionesDelPeriodo, tituloConQuien } from "./agenda.js";
 
 const deTodoElDia = (e) => !e.inicio || (e.inicio === "00:00" && e.fin === "23:59") || Boolean(e.horaPorDefinir);
 const PESO = { bloque: 0, compromiso: 1, rutina: 1, reunion: 2, evento: 2, fijo: 3, recordatorio: 3 };
@@ -37,9 +38,9 @@ export function agendaDelDia({ dia, hoy, hora = null, ritmo = [], eventos = [], 
     for (const g of rutinaDelPeriodo(externos, r, ajustes, eventos)) pon({ clave: `g:${g.id}`, tipo: "rutina", inicio: g.inicio, fin: g.fin, titulo: g.titulo, obj: g, color: g.color, fuente: "google" });
   }
   for (const e of reunionesDelPeriodo(eventos, externos, r, ajustes)) {
-    // Un evento tuyo que se repite cada semana (sin otras personas) también es rutina.
-    if (!conRutina && e.fuente !== "google" && e.clase !== "reunion" && /FREQ=(WEEKLY|DAILY)/.test(e.repite?.regla ?? "")) continue;
-    const x = { clave: `e:${e.fuente ?? "aqui"}:${e.id}`, tipo: e.clase === "reunion" || e.fuente === "google" ? "reunion" : "evento", inicio: e.inicio, fin: e.fin, titulo: e.titulo, obj: e, sombrero: e.sombrero, color: e.color, fuente: e.fuente ?? "kairos" };
+    // Un evento tuyo que se repite cada semana (sin otras personas, que no sea especial) también es rutina.
+    if (!conRutina && e.fuente !== "google" && esRutinario(e)) continue;
+    const x = { clave: `e:${e.fuente ?? "aqui"}:${e.id}`, tipo: e.clase === "reunion" || e.fuente === "google" ? "reunion" : "evento", inicio: e.inicio, fin: e.fin, titulo: tituloConQuien(e), obj: e, sombrero: e.sombrero, color: e.color, fuente: e.fuente ?? "kairos" };
     (deTodoElDia(e) ? sinHora : linea).push(x);
   }
   for (const a of accionesDelPeriodo(acciones, { ...r, hoy, clase: "recordatorio" }).abiertas) {

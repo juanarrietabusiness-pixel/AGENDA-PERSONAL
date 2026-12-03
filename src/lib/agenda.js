@@ -130,6 +130,30 @@ const claseDe = (e) => (CLASES_EVENTO[e.clase] ? e.clase : /reuni[oó]n|cita|lla
  * Los eventos de un periodo, cada vez que tocan (los que se repiten salen en cada día), SIN la rutina fija (el
  * ritmo no se pasa aquí). Devuelve [{ ...evento, dia, clase }] en orden.
  */
+/**
+ * Una vez de lo que se repite, con lo de ESA vez (`veces[día]`: con quién, notas, otra hora, o «esta vez no hay»): la
+ * mentoría de los miércoles es la misma serie, pero cada semana con otra persona. Devuelve null si esa vez no hay. Puro.
+ */
+export function estaVez(e, dia) {
+  const v = e?.repite?.regla ? e.veces?.[dia] : null;
+  if (!v) return e;
+  if (v.quitada) return null;
+  const personas = Array.isArray(v.personas) ? v.personas.filter(Boolean) : [];
+  return {
+    ...e,
+    ...(personas.length ? { personas } : {}),
+    ...(v.notas ? { notas: v.notas } : {}),
+    ...(esHora(v.inicio) ? { inicio: v.inicio, ...(esHora(v.fin) && v.fin > v.inicio ? { fin: v.fin } : {}) } : {}),
+    estaVez: v,
+  };
+}
+
+/** El título con quién es ESA vez («Mentoría · con Pedro»): para enseñarlo y para el aviso. */
+export const tituloConQuien = (e) => {
+  const p = (e?.estaVez?.personas ?? []).filter(Boolean);
+  return p.length ? `${e.titulo} · con ${p.join(", ")}` : e?.titulo ?? "";
+};
+
 export function eventosDelPeriodo(eventos, { desde, hasta }) {
   const out = [];
   for (const e of eventos) {
@@ -137,7 +161,10 @@ export function eventosDelPeriodo(eventos, { desde, hasta }) {
       if (e.fecha >= desde && e.fecha <= hasta) out.push({ ...e, dia: e.fecha, clase: claseDe(e) });
     } else if (e.repite?.regla) {
       try {
-        for (const dia of ocurrencias(e.repite.regla, e.repite.inicio, desde, hasta, { max: 62 })) out.push({ ...e, dia, clase: claseDe(e), clave: `${e.id}:${dia}` });
+        for (const dia of ocurrencias(e.repite.regla, e.repite.inicio, desde, hasta, { max: 62 })) {
+          const vez = estaVez(e, dia);
+          if (vez) out.push({ ...vez, dia, clase: claseDe(e), clave: `${e.id}:${dia}` });
+        }
       } catch {
         /* una regla dañada no tumba la pantalla */
       }

@@ -9,12 +9,12 @@ import { estiloDe } from "../lib/sombreros.js";
 import { semanaDelDia, textoHoras } from "../lib/semana.js";
 import { textoLargo, textoCorto, rangoCorto, horaCorta, minutos, aHora, lunesDe, sumarDias, diaSemana, DIAS, esHora } from "../lib/fechas.js";
 import { duracionCercana } from "../lib/rejilla.js";
+import { reglaSemanal, primeraVez } from "../lib/repetir.js";
 
-const CODIGOS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 const DIAS_SEMANA = [[1, "L"], [2, "M"], [3, "X"], [4, "J"], [5, "V"], [6, "S"], [0, "D"]];
 const QUE = {
   tarea: { nombre: "Tarea", icono: "checkSquare", nota: "Algo que haces tú." },
-  evento: { nombre: "Evento", icono: "calendar", nota: "Algo con hora: una reunión, una cita, un ensayo, un culto. De una sola vez se ve en color; si se repite cada semana, en gris (es rutina)." },
+  evento: { nombre: "Evento", icono: "calendar", nota: "Algo con hora: una reunión, una cita, un ensayo, un culto. Si es sólo tuyo y se repite cada semana, va a tu semana tipo (en gris); con otras personas, en color y con su aviso." },
   recordatorio: { nombre: "Recordatorio", icono: "bell", nota: "Un momento que te avisa." },
   bloque: { nombre: "Bloque", icono: "layers", nota: "Tiempo para hacer tareas de un sombrero (Trabajo de 8 a 12); ahí caen sus tareas. Se repite cada semana." },
 };
@@ -68,7 +68,7 @@ export default function CrearAqui({ en, tipo = false, queInicial = null, hoy, es
     () => pantallaEntera,
   );
 
-  const regla = (dias) => `FREQ=WEEKLY;BYDAY=${[...new Set(dias)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => CODIGOS[d]).join(",")}`;
+  const regla = reglaSemanal;
 
   const crear = (e) => {
     e.preventDefault();
@@ -112,9 +112,24 @@ export default function CrearAqui({ en, tipo = false, queInicial = null, hoy, es
       return onCerrar();
     }
     const dura = f.inicio && f.fin ? duracionCercana(minutos(f.fin) - minutos(f.inicio)) : 30;
-    const accion = nuevaAccion({ titulo, sombrero: f.sombrero, clase: f.que === "recordatorio" ? "recordatorio" : "tarea", lista: "siguientes", cuando: f.dia, hora: f.inicio || null, minutos: dura, origen: "app" }, hoy);
+    // Una tarea que se repite (las finanzas de los viernes): su regla, la primera vez desde el día escogido y el bloque
+    // donde se creó; si no se hace, pasa al siguiente bloque, nunca más allá de la próxima vez.
+    if (f.que === "tarea" && f.repite && !f.dias.length) return setError("Escoge al menos un día.");
+    const seRepite = f.que === "tarea" && f.repite;
+    const primera = seRepite ? primeraVez(regla(f.dias), f.dia) : f.dia;
+    const accion = nuevaAccion({
+      titulo,
+      sombrero: f.sombrero,
+      clase: f.que === "recordatorio" ? "recordatorio" : "tarea",
+      lista: "siguientes",
+      cuando: primera,
+      hora: f.inicio || null,
+      minutos: dura,
+      origen: "app",
+      ...(seRepite ? { repite: { regla: regla(f.dias), inicio: primera, modo: "calendario" }, bloque: bloqueAhi?.id ?? null } : {}),
+    }, hoy);
     cambiar((x) => ({ ...x, acciones: [...x.acciones, accion] }));
-    avisar(`«${titulo}»: ${cuando}.`);
+    avisar(`«${titulo}»: ${seRepite ? `cada semana, desde ${textoCorto(primera, hoy)}` : cuando}.`);
     return onCerrar();
   };
 
@@ -172,7 +187,7 @@ export default function CrearAqui({ en, tipo = false, queInicial = null, hoy, es
           ))}
         </div>
 
-        {semanal || (f.repite && f.que !== "tarea") ? (
+        {semanal || f.repite ? (
           <>
             <p className="etiqueta" id={`${id}-d`}>Cada semana, los</p>
             <div className="dias-semana-elegir" role="group" aria-labelledby={`${id}-d`}>
@@ -214,10 +229,13 @@ export default function CrearAqui({ en, tipo = false, queInicial = null, hoy, es
             </label>
           </>
         )}
-        {!tipo && f.que !== "bloque" && f.que !== "tarea" && (
+        {!tipo && f.que !== "bloque" && (
           <label className="casilla">
             <input type="checkbox" checked={f.repite} onChange={(e) => poner("repite", e.target.checked)} />
-            <span>Se repite cada semana{f.que === "evento" && !f.personas && !f.especial ? " (va a tu semana tipo, en gris)" : f.que === "recordatorio" ? " (va a tu semana tipo)" : " (se verá en gris, como rutina)"}</span>
+            <span>
+              Se repite cada semana
+              {f.que === "tarea" ? " (va a su bloque; si no la haces, pasa al siguiente)" : f.que === "evento" && !f.personas && !f.especial ? " (va a tu semana tipo, en gris)" : f.que === "recordatorio" ? " (va a tu semana tipo)" : " (en color, con su aviso; en cada vez pones con quién)"}
+            </span>
           </label>
         )}
 

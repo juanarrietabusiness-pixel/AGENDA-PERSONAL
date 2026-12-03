@@ -22,6 +22,7 @@ import { minutos, aHora, diaSemana } from "./fechas.js";
 import { tocaEl } from "./recurrencia.js";
 import { ordenar, esUrgente, urgencia } from "./prioridad.js";
 import { esperasPorPreguntar } from "./metodo.js";
+import { estaVez } from "./agenda.js";
 
 /** Huecos de menos de esto no se ofrecen para trabajar en algo. */
 export const HUECO_MINIMO = 15;
@@ -30,7 +31,10 @@ export const HUECO_MINIMO = 15;
 export function eventosDelDia(eventos, dia) {
   return eventos
     .filter((e) => (e.fecha ? e.fecha === dia : e.repite?.regla ? tocaEl(e.repite.regla, e.repite.inicio, dia) : false))
-    .map((e) => ({ ...e, minutos: Math.max(0, minutos(e.fin) - minutos(e.inicio)) }))
+    // Lo que se repite, con lo de esa vez (con quién, otra hora) o fuera si esa vez no hay.
+    .map((e) => (e.fecha ? e : estaVez(e, dia)))
+    .filter(Boolean)
+    .map((e) => ({ ...e, dia, minutos: Math.max(0, minutos(e.fin) - minutos(e.inicio)) }))
     .sort((a, b) => (a.inicio ?? "").localeCompare(b.inicio ?? ""));
 }
 

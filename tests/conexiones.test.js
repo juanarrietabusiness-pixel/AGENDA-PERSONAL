@@ -249,7 +249,7 @@ describe("Google: de allá a aquí y de aquí a allá", () => {
     );
     expect(cambios).toHaveLength(2);
     expect(cambios[0]).toMatchObject({ id: local.id, estado: "hecha" });
-    expect(cambios[1]).toMatchObject({ titulo: "Comprar regalo", sombrero: "personal", limite: "2026-11-20", origen: "google" });
+    expect(cambios[1]).toMatchObject({ titulo: "Comprar regalo", sombrero: "personal", cuando: "2026-11-20", limite: null, origen: "google" });
   });
 
   it("los permisos se guardan cifrados y sólo se leen con el secreto", async () => {
